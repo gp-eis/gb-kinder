@@ -1,0 +1,353 @@
+// GB Kinder sample (local only). Screens: front, story, listen, question, think, express, record, done.
+// Progress stays on this device: localStorage 'gbk.a1'; the child's recordings: IndexedDB 'gbk-voice'.
+(() => {
+const S = document.getElementById('s'), ALL = [window.GBK, ...(window.GBK_MORE || [])], SAY = window.GBK.say;
+const QUIET = /[?&]quiet/.test(location.search);   // ?quiet = no voice, no sounds, short waits (for checking)
+if (/[?&]reset/.test(location.search)) { Object.keys(localStorage).filter(k => k.startsWith('gbk.')).forEach(k => localStorage.removeItem(k)); indexedDB.deleteDatabase('gbk-voice'); }
+// the story being played: D = its data, STORY = pages per language (LISTEN), FLAT = single lines per language (RECORD), P = its progress
+let D, STORY, FLAT, N, W, KEY, P = {};
+function use(id) { D = ALL.find(s => s.id === id) || ALL[0]; D.say = SAY;
+  STORY = { ko: D.listen, en: D.record.reduce((a, r) => { const p = a[a.length - 1]; p && p.pic === r.pic ? p.lines.push(r.text) : a.push({ pic: r.pic, lines: [r.text] }); return a; }, []) };
+  FLAT = { ko: D.listen.flatMap(p => p.lines.map(t => ({ pic: p.pic, text: t }))), en: D.record };
+  W = D.weeks || {}; N = { question: (W.question || []).length, think: (W.think || []).length, express: D.express ? 1 : 0 };   // N = how many weeks a category has
+  KEY = 'gbk.' + D.id; P = {}; try { P = JSON.parse(localStorage[KEY] || '{}'); } catch (e) {} localStorage['gbk.cur'] = D.id; }
+const has = k => k === 'listen' || k === 'record' || N[k] > 0;                 // a category this story has content for
+const finished = id => { const keep = D.id; use(id); const r = allDone(); use(keep); return r; };
+const LV = { A: '#ff4f4f', B: '#3d8bff', C: '#2fb35f' };
+const titleHTML = () => `<div class="title" style="${D.title.length > 9 ? 'font-size:52px;top:36px' : ''}">${D.title}</div>`;
+const STEPS = ['listen', 'question', 'think', 'express', 'record'];
+const C5 = ['#ff5a5a', '#ffb703', '#4c9bff', '#3cc46b', '#b56cff'];
+const META = { listen: ['LISTEN', '듣기', '🎧'], question: ['QUESTION', '질문하기', '❓'], think: ['THINK', '생각하기', '💡'], express: ['EXPRESS', '표현하기', '💬'], record: ['RECORD', '녹음', '🎙️'] };
+const LANGS = [['ko', '가', '한국어', '#ff5a5a'], ['en', 'ABC', 'English', '#4c9bff']];
+const save = () => { localStorage[KEY] = JSON.stringify(P); };
+const recDone = l => (P['rec_' + l] || 0) >= FLAT[l].length;
+const got = k => k === 'listen' ? (P.listen ? 1 : 0) : k === 'record' ? (recDone('ko') ? 1 : 0) + (recDone('en') ? 1 : 0) : k === 'express' ? (P.express ? 1 : 0) : Array.from({ length: N[k] }, (_, i) => P[k + '_w' + i] ? 1 : 0).reduce((a, b) => a + b, 0);
+const isDone = k => k === 'listen' || k === 'record' ? got(k) > 0 : got(k) >= N[k], allDone = () => STEPS.filter(has).every(isDone);   // one language is enough to finish LISTEN or RECORD
+const mark = (k, n) => { if ((P[k] || 0) < n) { P[k] = n; save(); } };
+
+// ---------- stage ----------
+function fit() { S.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth / 1536, innerHeight / 735)})`; }
+addEventListener('resize', fit); fit();
+let gen = 0;                                   // changes on every screen change: running lines stop
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const add = (h, into = S) => { into.insertAdjacentHTML('beforeend', h); return into.lastElementChild; };
+function wavy(w, h, r) { let d = '', k = Math.round((w - 2 * r) / 26), q = (w - 2 * r) / k, m = Math.round((h - 2 * r) / 26), t = (h - 2 * r) / m;
+  d += `M${r} ${r}`; for (let i = 0; i < k; i++) d += ` q${q / 2} -${r} ${q} 0`; for (let i = 0; i < m; i++) d += ` q${r} ${t / 2} 0 ${t}`;
+  for (let i = 0; i < k; i++) d += ` q-${q / 2} ${r} -${q} 0`; for (let i = 0; i < m; i++) d += ` q-${r} -${t / 2} 0 -${t}`; return d + 'Z'; }
+const paper = (w, h) => `<svg width="${w}" height="${h + 12}"><path d="${wavy(w, h, 10)}" fill="#0003" transform="translate(0,9)"/><path d="${wavy(w, h, 10)}" fill="#fff8e7"/></svg>`;
+function bunting(from, to) { add(`<svg class="bunt" width="1536" height="120"><path d="M-10 18 Q 384 70 768 22 T 1546 18" fill="none" stroke="#fff" stroke-width="5"/></svg>`);
+  for (let i = 0; i < 22; i++) { const x = 10 + i * 72, y = 18 + Math.sin(i / 21 * Math.PI * 2) * -22 + (i < 11 ? i * 2.2 : (21 - i) * 2.2); if (x > from && x < to) continue;
+    add(`<div class="flag" style="left:${x - 30}px;top:${y}px;border-top-color:${C5[i % 5]};animation-delay:${i * .13}s"></div>`); } }
+function screen(bg) { gen++; stopVoice(); stopRec(); S.innerHTML = ''; document.body.className = bg; return gen; }
+const back = to => add(`<div class="ibtn btn" data-go="${to}" data-down style="left:28px;top:22px">⬅️</div>`);
+const anim = (el, c) => { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
+
+// ---------- sounds made in code ----------
+let AC; const ac = () => AC || (AC = new (window.AudioContext || window.webkitAudioContext)());
+function tone(f0, f1, dur, type = 'sine', vol = .16, at = 0) { if (QUIET) return; try { const a = ac(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime + at;
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.001, t + dur); o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + .02); } catch (e) {} }
+const sfx = {
+  tap() { tone(300, 620, .16, 'triangle'); tone([1047, 1319, 1568][Math.random() * 3 | 0], 1568, .22, 'sine', .08, .07); },
+  down() { tone(560, 260, .18, 'triangle'); },
+  right() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, .22, 'sine', .13, i * .09)); },
+  wrong() { tone(260, 180, .25, 'sawtooth', .07); },
+  party() { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, f, .26, 'triangle', .14, i * .12)); },
+  beep() { tone(880, 880, .12, 'sine', .12); }
+};
+function burst(x, y) { ['⭐', '✨', '💛', '🌟', '✨'].forEach((t, i) => { const a = i / 5 * 6.28, e = add(`<div class="burst" style="left:${x + Math.cos(a) * 80 - 23}px;top:${y + Math.sin(a) * 70 - 23}px;animation-delay:${i * .04}s">${t}</div>`); setTimeout(() => e.remove(), 900); }); }
+function party(then) { sfx.party(); const p = add(`<div class="party"><b>⭐</b></div>`);
+  for (let i = 0; i < 46; i++) add(`<div class="conf" style="left:${Math.random() * 1536}px;background:${C5[i % 5]};--dx:${(Math.random() - .5) * 300}px;--rot:${Math.random() * 900}deg;animation-delay:${Math.random() * .5}s"></div>`);
+  const g = gen; say(D.say.great).then(() => wait(700)).then(() => { if (g === gen) then(); }); }
+
+// ---------- narrator (stand-in: the device's own voice) ----------
+let voices = []; const loadV = () => { try { voices = speechSynthesis.getVoices(); } catch (e) {} };
+if ('speechSynthesis' in window) { loadV(); speechSynthesis.onvoiceschanged = loadV; }
+/* Recorded voices (ElevenLabs, made by tools/make_voice.cjs): a line's clip is found by a code worked out from its words (vid);
+   the device's own voice is only the fallback for a line with no clip. */
+const vid = (lang, text) => { let h = 5381; for (const c of lang + '|' + text) h = ((h << 5) + h + c.codePointAt(0)) >>> 0; return lang[0] + h.toString(36); };
+let clipA = null;
+function stopVoice() { try { speechSynthesis.cancel(); } catch (e) {} if (clipA) { try { clipA.pause(); } catch (e) {} clipA = null; } if (window.__sayEnd) window.__sayEnd(); }
+function pauseVoice(on) { try { on ? speechSynthesis.pause() : speechSynthesis.resume(); } catch (e) {} if (clipA) { try { on ? clipA.pause() : clipA.play(); } catch (e) {} } }
+function say(text, lang = 'ko', rate) { return new Promise(res => {
+  const g = gen, long = 900 + text.length * (lang === 'ko' ? 230 : 85); let done = false, t;
+  const fin = () => { if (done) return; done = true; clearTimeout(t); window.__sayEnd = null; res(g === gen); };
+  const v = voices.find(v => v.lang.replace('_', '-').toLowerCase().startsWith(lang));
+  if (QUIET) { t = setTimeout(fin, 150); window.__sayEnd = fin; return; }
+  const id = vid(lang === 'en' ? 'en' : 'ko', text);
+  if (window.GBK_VOICE && GBK_VOICE[id]) { const a = new Audio('voice/' + id + '.mp3'); clipA = a; const end = () => { if (clipA === a) clipA = null; fin(); };
+    a.onended = end; a.onerror = end; window.__sayEnd = () => { try { a.pause(); } catch (e) {} end(); }; t = setTimeout(() => { if (!a.paused || a.ended) return; }, 0);
+    a.play().catch(end); return; }
+  if (!('speechSynthesis' in window) || !v) { t = setTimeout(fin, long); window.__sayEnd = fin; return; }   // no voice on this device: the words stay on screen for a while
+  const u = new SpeechSynthesisUtterance(text.replace(/[‘’~]/g, '')); u.voice = v; u.lang = v.lang; u.rate = rate || (lang === 'ko' ? .92 : .82); u.pitch = 1.1;
+  u.onend = fin; u.onerror = fin; t = setTimeout(fin, long + 4000); window.__sayEnd = fin; speechSynthesis.speak(u); }); }
+
+// ---------- the child's voice ----------
+let stream = null, micOK = null, recNow = null;
+async function mic() { if (stream || micOK === false) return stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); micOK = true; } catch (e) { micOK = false; } return stream; }
+function stopRec() { if (recNow && recNow.state !== 'inactive') try { recNow.stop(); } catch (e) {} recNow = null; }
+async function recordFor(ms) { const st = await mic(); if (!st || !window.MediaRecorder) { await wait(900); return null; }
+  return new Promise(res => { const r = new MediaRecorder(st), ch = []; recNow = r; r.ondataavailable = e => ch.push(e.data); r.onstop = () => res(ch.length ? new Blob(ch, { type: r.mimeType }) : null); r.start(); setTimeout(() => { if (r.state !== 'inactive') r.stop(); }, ms); }); }
+const db = () => new Promise((res, rej) => { const q = indexedDB.open('gbk-voice', 1); q.onupgradeneeded = () => q.result.createObjectStore('clips'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+const putClip = (k, b) => db().then(d => new Promise(r => { const t = d.transaction('clips', 'readwrite'); t.objectStore('clips').put(b, k); t.oncomplete = r; t.onerror = r; })).catch(() => {});
+const getClip = k => db().then(d => new Promise(r => { const q = d.transaction('clips').objectStore('clips').get(k); q.onsuccess = () => r(q.result || null); q.onerror = () => r(null); })).catch(() => null);
+function playBlob(b) { return new Promise(res => { const g = gen, a = new Audio(URL.createObjectURL(b)); const fin = () => res(g === gen); a.onended = fin; a.onerror = fin; a.play().catch(fin); setTimeout(fin, 12000); }); }
+
+// ---------- taps ----------
+document.addEventListener('click', e => { const b = e.target.closest('.btn'); if (!b) return; if (!b.hasAttribute('data-nosfx')) (b.hasAttribute('data-down') ? sfx.down : sfx.tap)();
+  if (b.dataset.go) go(b.dataset.go); });
+const routes = {};
+function go(name) { history.replaceState(null, '', '#' + name); (routes[name] || routes.front)(); }
+
+// ---------- front: Level A, B and C are all open; C has two stories ----------
+const openStory = id => { use(id); go('story'); };
+routes.front = () => { screen('red'); add('<div class="floor"></div>'); bunting(560, 980);
+  add(`<div class="logo"><img src="art/gb-great-baccalaureat-teal.png"><span>GB Kinder</span></div>
+   <div class="ibtn btn" data-go="done" style="left:28px;bottom:26px">🏆<div class="cnt">${ALL.filter(s => finished(s.id)).length}</div></div>`);
+  const keep = D.id, dots = id => { use(id); const h = STEPS.filter(has).map(k => `<i style="${isDone(k) ? 'background:' + C5[STEPS.indexOf(k)] : ''}"></i>`).join(''); use(keep); return h; };
+  [['A', ['a1']], ['B', ['b1']], ['C', ['c1a', 'c1b']]].forEach(([l, ids], i) => { const st = ids.map(id => ALL.find(s => s.id === id)), one = st.length === 1;
+    const b = add(`<div class="bk ${one ? 'btn' : ''}" style="left:${68 + i * 480}px;--r:${[-2.5, 1.5, 2.5][i]}deg;animation-delay:${i * .5}s"></div>`);
+    b.innerHTML = paper(440, 490) + (one ? `<div class="cv" style="left:34px;top:104px;width:372px;height:226px;background-image:url(${st[0].cover})"></div><div class="name" style="top:348px">${st[0].title}</div>
+      <div class="dots" style="left:0;right:0;top:412px">${dots(ids[0])}</div>`
+     : st.map((s, j) => `<div class="cv btn" data-id="${s.id}" style="left:${j ? 150 : 34}px;top:${j ? 282 : 96}px;width:256px;height:155px;background-image:url(${s.cover});transform:rotate(${j ? 2 : -2}deg)"></div>
+      <div class="two" style="left:${j ? 380 : 14}px;top:${j ? 300 : 110}px">${j + 1}</div><div class="dots" style="left:${j ? 20 : 296}px;width:130px;top:${j ? 346 : 160}px;gap:5px;flex-wrap:wrap">${dots(s.id).replace(/<i style="/g, '<i style="width:20px;height:20px;border-width:3px;')}</div>`).join(''))
+     + `<div class="ball" style="left:50%;top:-36px;margin-left:-60px;width:120px;height:120px;font-size:76px;line-height:108px;background:${LV[l]}">${l}</div>`;
+    if (one) b.onclick = () => openStory(ids[0]); else b.querySelectorAll('.cv').forEach(c => c.onclick = () => openStory(c.dataset.id)); });
+  [[985, 120, '⭐', 1.1], [1470, 300, '⭐', .3], [30, 330, '🌟', .9]].forEach(([x, y, t, d]) => add(`<div class="st" style="left:${x}px;top:${y}px;animation-delay:${d}s">${t}</div>`)); };
+
+// ---------- story: the five categories ----------
+routes.story = () => { screen('red'); add('<div class="floor"></div>'); bunting(380, 1160); back('front');
+  add(`<div class="ball" style="left:140px;top:16px;width:96px;height:96px;font-size:58px;line-height:84px;background:${LV[D.level]}">${D.level}</div>${titleHTML()}
+   <div class="ibtn btn" data-go="done" style="right:28px;top:22px">🏆<div class="cnt">${ALL.filter(s => finished(s.id)).length}</div></div>`);
+  const last = STORY.ko.length - 1, pics = [STORY.ko[1].pic, STORY.ko[Math.min(2, last)].pic, STORY.ko[1].pic, D.express ? D.express[0].pic : STORY.ko[last].pic, STORY.en[last].pic], next = STEPS.findIndex(k => has(k) && !isDone(k));
+  STEPS.forEach((k, i) => { const [en, ko, ic] = META[k], n = N[k], c = C5[i], on = has(k);
+    const two = k === 'listen' || k === 'record', prog = !on ? '<div class="big">🔜</div>' : n === 1 ? `<div class="big">${isDone(k) ? '⭐' : '☆'}</div>` : k === 'listen' ? `<div class="big">${P.listen ? '⭐' : '☆'}</div>` : two ? `<div class="big">${LANGS.map(([l]) => recDone(l) ? '⭐' : '☆').join(' ')}</div>` : `<div class="dots">${Array.from({ length: n }, (_, j) => `<i style="${P[k + '_w' + j] ? 'background:' + c : ''}"></i>`).join('')}</div>`;
+    const tag = two ? '가 · ABC' : '';
+    const el = add(`<div class="sc btn ${i === next ? 'next' : ''}" ${on ? `data-go="${k}"` : 'data-nosfx'} style="left:${36 + i * 298}px;--r:${[-2.5, 1.5, -1.5, 2, -2][i]}deg;animation-delay:${i * .35}s">${paper(272, 440)}
+     <div class="pic" style="background-image:url(${pics[i]});${on ? '' : 'filter:grayscale(.7);opacity:.6'}"></div>${tag ? `<div class="lang" style="color:${c};border-color:${c}">${tag}</div>` : ''}
+     <div class="ball" style="left:50%;top:-40px;margin-left:-55px;width:110px;height:110px;font-size:58px;line-height:98px;background:${c}">${ic}</div>
+     <div class="lab" style="top:262px;font:700 36px Fredoka;color:${c}">${en}</div><div class="lab" style="top:306px;font-size:26px;color:#777">${ko}</div>${prog}</div>`);
+    if (!on) el.onclick = () => { anim(el, 'wob'); sfx.wrong(); say(D.say.soon); }; });
+  if (next >= 0) add(`<div class="hand" style="left:${36 + next * 298 + 110}px;top:612px">👆</div>`); };
+
+// ---------- choose a language: two big cards ----------
+function chooser(bg, step, state, pick, extra) { screen(bg); back('story'); const c = C5[STEPS.indexOf(step)];
+  add(`${titleHTML()}<div class="ball" style="right:28px;top:16px;width:92px;height:92px;font-size:46px;line-height:80px;background:${c}">${META[step][2]}</div>`);
+  LANGS.forEach(([l, big, name, col], i) => { const x = 398 + i * 420, el = add(`<div class="sc btn" style="left:${x}px;top:200px;width:320px;animation-delay:${i * .4}s;--r:${i ? 2 : -2}deg">${paper(320, 430)}
+     <div class="pic" style="left:28px;top:40px;width:264px;height:160px;background-image:url(${STORY[l][1].pic})"></div>
+     <div class="ball" style="left:50%;top:150px;margin-left:-${i ? 85 : 55}px;width:${i ? 170 : 110}px;height:110px;border-radius:55px;font-size:${i ? 54 : 64}px;line-height:94px;background:${col};font-family:Jua,Fredoka">${big}</div>
+     <div class="lab" style="top:276px;font:700 40px Fredoka,Jua;color:${col}">${name}</div><div class="big" style="top:340px">${state(l)}</div></div>`);
+    el.onclick = () => pick(l); if (extra) extra(l, x); }); }
+
+// ---------- LISTEN: the story in Korean or in English ----------
+// LISTEN: ONE video with both languages in it (user, 24 Dec; the video will be supplied: video/<id>-listen.mp4).
+// Until it is there: the Korean pages, then the English pages, read aloud.
+routes.listen = () => player({ file: `video/${D.id}-listen.mp4`, pages: [...STORY.ko.map(p => ({ ...p, lang: 'ko' })), ...STORY.en.map(p => ({ ...p, lang: 'en' }))], lang: 'ko', back: 'story', key: 'listen' });
+async function player({ file, pages, lang, back: backTo, key, tall, seg, after = 'story', then }) { const g = screen('dark'); add(`<div class="ibtn btn" data-go="${backTo}" data-down style="left:28px;top:22px">⬅️</div>`);
+  let hasVideo = false; try { hasVideo = (await fetch(file, { method: 'HEAD' })).ok; } catch (e) {} if (g !== gen) return;
+  let fin = false; const finish = () => { if (fin || g !== gen) return; fin = true; if (then) return then(); mark(key, 1); party(() => go(after)); };
+  // a video before an activity can be skipped (user 24 Dec: they may open the week again after having watched it already)
+  const skip = () => { if (!then) return; const b = add(`<div class="ibtn btn skip" style="right:28px;top:22px">⏭️</div>`); b.onclick = () => { const v = S.querySelector('video'); if (v) v.pause(); try { speechSynthesis.cancel(); } catch (e) {} finish(); }; };
+  if (hasVideo) { let src = file; { try { src = URL.createObjectURL(await (await fetch(file)).blob()); } catch (e) {} if (g !== gen) return; }   // always load the whole file first: a server that cannot seek (the simple local one) otherwise shows a blank video   // a part needs seeking: load the whole file first (the simple local server cannot seek)
+    const v = add(`<video class="full" src="${src}" controls autoplay playsinline></video>`); S.appendChild(S.querySelector('.ibtn')); skip(); v.onended = finish;
+    if (seg) { let tl = null; try { tl = await (await fetch(file.replace(/\.mp4$/, '.json'))).json(); } catch (e) {} if (g !== gen || !tl) return;
+      const sc = seg.map(n => tl.scenes.find(x => x.scene === n)).filter(Boolean), a = sc[0].start, b = sc[sc.length - 1].start + sc[sc.length - 1].length - .3; let over = false;
+      const seek = () => { v.currentTime = a; }; v.readyState ? seek() : v.addEventListener('loadedmetadata', seek, { once: true });
+      v.ontimeupdate = () => { if (!over && v.currentTime >= b) { over = true; v.pause(); finish(); } }; }
+    return; }
+  add(`<div class="note">임시 영상 · 책 그림 + 기기 목소리</div>`); skip();
+  const fr = add(`<div class="frame" style="${tall ? 'left:520px;top:10px;width:496px;height:600px' : 'left:273px;top:14px;width:990px;height:599px'}"><i></i></div>`), cap = add(`<div class="cap ${lang === 'en' ? 'en' : ''}"></div>`);
+  const prev = add(`<div class="ibtn btn" style="left:150px;top:270px">◀️</div>`), nextB = add(`<div class="ibtn btn" style="right:150px;top:270px">▶️</div>`), pb = add(`<div class="ibtn btn" style="left:28px;bottom:20px">⏸️</div>`);
+  let pi = 0, tok = 0, paused = false;
+  async function run(from) { const my = ++tok; const live = () => g === gen && my === tok;
+    for (pi = from; pi < pages.length; pi++) { const pg = pages[pi]; fr.querySelector('i').style.backgroundImage = `url(${pg.pic})`; anim(fr, 'zoom');
+      for (const ln of pg.lines) { while (paused && live()) await wait(150); if (!live()) return; const lg = pg.lang || lang; cap.classList.toggle('en', lg === 'en'); cap.textContent = ln; cap.style.fontSize = ln.length > (lg === 'en' ? 46 : 25) ? '34px' : ''; anim(cap, 'pop'); await say(ln, lg); if (!live()) return; await wait(380); }
+      await wait(500); if (!live()) return; }
+    finish(); }
+  prev.onclick = () => { stopVoice(); run(Math.max(0, pi - 1)); }; nextB.onclick = () => { stopVoice(); pi + 1 < pages.length ? run(pi + 1) : (tok++, finish()); };
+  pb.onclick = () => { paused = !paused; pb.textContent = paused ? '▶️' : '⏸️'; pauseVoice(paused); };
+  run(0); }
+
+// ---------- QUESTION and THINK: rounds with the narrator ----------
+function head(step, i, small, n = N[step]) { const c = C5[STEPS.indexOf(step)]; back('story');
+  add(`<div class="parts ${small ? 'small' : ''}" style="--c:${c}">${Array.from({ length: n }, (_, j) => `<i class="${j < i ? 'ok' : j === i ? 'cur' : ''}">${j < i ? '⭐' : j + 1}</i>`).join('')}</div>`);
+  add(`<div class="ball" style="right:28px;top:16px;width:92px;height:92px;font-size:46px;line-height:80px;background:${c}">${META[step][2]}</div>`); return c; }
+// question text: a line breaks between sentences first, and a number stays with its counter (네 개, never 네 / 개)
+function tidy(t) { return t.replace(/(한|두|세|네|다섯|여섯|몇|모두) (개|명|번|가지|마리)/g, '$1&nbsp;$2').split(/(?<=[.!?]) +/).map(x => '<span style="display:inline-block">' + x + '</span>').join(' '); }
+function rounds(step, bg, wk) { const idx = W[step][wk]; let i = 0;
+  const show = () => { const g = screen(bg), r = D[step][idx[i]]; head(step, i, false, idx.length); S.querySelector('.ibtn').dataset.go = step; let busy = true;
+    const live = () => g === gen;
+    const ask = async () => { busy = true; spk.classList.add('on'); await say(r.q); if (r.type === 'say' && live()) { await wait(300); await say(r.text); } spk.classList.remove('on'); busy = false; if (live() && after) after(); }; let after = null;
+    const win = async (x, y) => { busy = true; sfx.right(); burst(x, y); await wait(350); if (!live()) return; await say(r.fb); if (!live()) return; await wait(400); if (!live()) return;
+      i + 1 < idx.length ? (i++, show()) : (mark(step + '_w' + wk, 1), party(() => go(step))); };
+    const wide = r.type === 'order', qx = wide ? 318 : 880, qw = wide ? 900 : 600, shown = r.type === 'say' ? r.text : r.q, qh = wide ? 150 : (shown.length > 24 ? 232 : 190);
+    if (r.pic && !wide && r.type !== 'find' && r.type !== 'draw' && r.type !== 'match') add(`<div class="frame" style="${r.tall ? 'left:190px;top:112px;width:500px;height:605px' : 'left:56px;top:128px;width:770px;height:466px'}"><i style="background-image:url(${r.pic})"></i></div>`);
+    const qc = add(`<div class="qcard" style="left:${qx}px;top:${wide ? 150 : 176}px;width:${qw}px;height:${qh}px">${paper(qw, qh)}<div class="spk btn" data-nosfx>🔊</div><div class="q" style="${wide ? 'top:64px' : ''}">${tidy(shown)}</div></div>`), spk = qc.querySelector('.spk');
+    spk.onclick = () => { if (!busy) { busy = true; ask(); } };
+    const top = 176 + qh + 34;
+    if (r.type === 'pick') { const n = r.choices.length;
+      r.choices.forEach((ch, j) => { let st;
+        if (r.words) st = `left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px`;
+        else { const w = n === 2 ? 250 : 188, gap = n === 2 ? 40 : 18, x0 = 880 + (600 - (n * w + (n - 1) * gap)) / 2; st = `left:${x0 + j * (w + gap)}px;top:${top}px;width:${w}px;height:${ch.img ? 200 : 196}px`; }
+        const b = add(`<div class="pick btn ${r.words ? 'word' : ''}" data-nosfx style="${st}">${ch.img ? `<img src="${ch.img}">` : ch.e ? `<span>${ch.e}</span>` : ''}${ch.t}</div>`);
+        b.onclick = async () => { if (busy) return; const bx = b.offsetLeft + b.offsetWidth / 2, by = b.offsetTop + b.offsetHeight / 2;
+          if (r.any || j === r.ans) { b.classList.add('ok'); anim(b, 'hop'); if (r.any) { busy = true; sfx.tap(); await say(ch.t); if (!live()) return; } win(bx, by); }
+          else { busy = true; anim(b, 'wob'); sfx.wrong(); await say(D.say.again); busy = false; } }; }); }
+    // workbook page "look at the picture": tap each thing in the picture; a red circle is drawn round it, as in the book
+    /* a workbook matching page made interactive and CHECKED (user 24 Dec: not just drawing on the page): tap a friend, their ribbon
+       stands out (a veil fades the others), follow it and tap the gift it leads to. Wrong gift = try again. */
+    if (r.type === 'match') { const fr = add(`<div class="frame btn" data-nosfx style="left:190px;top:112px;width:500px;height:605px"><i style="background-image:url(${r.pic})"></i>${r.pairs.map((p, j) => `<img class="veil" data-j="${j}" src="${p.veil}">`).join('')}<b class="ring sel" style="display:none"></b></div>`), done = new Set(), selR = fr.querySelector('.sel'); let sel = -1;
+      const chips = r.pairs.map((p, j) => add(`<div class="pick word" style="left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px">${p.t}</div>`));
+      const near = (pt, fx, fy, rad) => Math.hypot((fx - pt[0]) * .826, fy - pt[1]) < rad, veil = j => fr.querySelectorAll('.veil').forEach(v => v.classList.toggle('on', +v.dataset.j === j));
+      const ring = pt => add(`<b class="ring pop" style="left:${pt[0] * 100}%;top:${pt[1] * 100}%;border-color:#2fb85a"></b>`, fr);
+      fr.onclick = async e => { if (busy) return; const bx = fr.getBoundingClientRect(), fx = (e.clientX - bx.left) / bx.width, fy = (e.clientY - bx.top) / bx.height;
+        const from = r.pairs.findIndex((p, j) => !done.has(j) && near(p.from, fx, fy, .11)), to = r.pairs.findIndex(p => near(p.to, fx, fy, .12));
+        if (from >= 0) { sel = from; veil(sel); selR.style.cssText = `left:${r.pairs[sel].from[0] * 100}%;top:${r.pairs[sel].from[1] * 100}%;border-color:#ffd21f`; anim(selR, 'pop'); sfx.tap(); busy = true; await say(r.hint); if (live()) busy = false; return; }
+        if (to < 0) return;
+        if (sel < 0) { busy = true; anim(fr, 'wob'); await say(r.first); if (live()) busy = false; return; }
+        if (to !== sel) { busy = true; sfx.wrong(); anim(fr, 'wob'); await say(D.say.again); if (live()) busy = false; return; }
+        const p = r.pairs[sel]; done.add(sel); selR.style.display = 'none'; ring(p.from); ring(p.to); chips[sel].classList.add('ok'); sfx.right(); burst(190 + p.to[0] * 500, 112 + p.to[1] * 605); busy = true; await say(p.say); if (!live()) return; veil(-1); sel = -1;
+        if (done.size === r.pairs.length) return win(441, 400); busy = false; }; }
+    if (r.type === 'find') { const fr = add(`<div class="frame btn" data-nosfx style="left:56px;top:${r.h ? 128 : 176}px;width:770px;height:${r.h || 343}px"><i style="background-image:url(${r.pic})"></i></div>`), found = new Set(), asp = 770 / (r.h || 343), rad = r.rad || .3;
+      // r.seek: the narrator names one thing at a time ("로지를 찾아보세요!") and only that one counts
+      const chips = r.items.map((it, j) => add(`<div class="pick word" style="left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px">${it.t}</div>`));
+      fr.onclick = async e => { if (busy) return; const bx = fr.getBoundingClientRect(), fx = (e.clientX - bx.left) / bx.width, fy = (e.clientY - bx.top) / bx.height;
+        const j = r.items.findIndex((it, j) => !found.has(j) && (!r.seek || j === found.size) && Math.hypot((fx - it.x) * asp, fy - it.y) < rad);
+        if (j < 0) { sfx.wrong(); anim(fr, 'wob'); if (r.seek) { busy = true; await say(D.say.again); if (live()) busy = false; } return; }
+        found.add(j); const it = r.items[j]; add(`<b class="ring pop" style="left:${it.x * 100}%;top:${it.y * 100}%;${r.ring ? `width:${r.ring}px;height:${r.ring}px;margin:${-r.ring / 2}px 0 0 ${-r.ring / 2}px` : ''}"></b>`, fr); chips[r.count ? found.size - 1 : j].classList.add('ok'); sfx.tap(); burst(56 + it.x * 770, (r.h ? 128 : 176) + it.y * (r.h || 343)); busy = true; await say(r.count ? ['하나', '둘', '셋', '넷', '다섯', '여섯'][found.size - 1] : it.say || it.t); if (!live()) return;   // r.count: any order, counted aloud
+        const nx = r.seek && r.items[found.size]; if (nx) { qc.querySelector('.q').innerHTML = tidy(nx.ask); await wait(250); if (!live()) return; await say(nx.ask); if (!live()) return; } busy = false;
+        if (found.size === r.items.length) win(441, 350); }; }
+    /* workbook page to draw, color or trace on. Same tools as GB Magic Library's book maker (cest-la-vie/app/coloring simple mode:
+       Brush soft and see-through, Pencil grainy, Marker solid, Bucket, Eraser, three sizes, Undo, 8 colours) plus Start again;
+       ✅ wakes up after the first mark. The picture (page + drawing) stays on this device. */
+    if (r.type === 'draw') { const CW = 1000, CH = 1210, fr = add(`<div class="frame" style="left:190px;top:112px;width:500px;height:605px"><i style="background-image:url(${r.pic})"></i><canvas width="${CW}" height="${CH}" class="dcv"></canvas><canvas width="${CW}" height="${CH}" class="dcv" style="pointer-events:none"></canvas></div>`),
+        [cv, tp] = fr.querySelectorAll('canvas'), cx = cv.getContext('2d', { willReadFrequently: true }), tx = tp.getContext('2d', { willReadFrequently: true });
+      const page = new Image(); page.src = r.pic;
+      let col = '#e5342e', tool = 'marker', size = 22, down = false, marks = 0, last = null; const undo = [];
+      const ok = add(`<div class="mic btn wait" data-nosfx style="left:1340px;top:${top + 176}px;width:136px;height:136px;font-size:72px;background:radial-gradient(circle at 35% 30%,#fff,#d9ffd9);box-shadow:0 10px 0 #2a8c4d,0 16px 16px #0003">✅</div>`);
+      const used = n => { marks = n; ok.classList.toggle('wait', !n); ok.classList.toggle('go', !!n); };
+      const keep = () => { undo.push([cx.getImageData(0, 0, CW, CH), marks]); if (undo.length > 12) undo.shift(); };
+      const pt = e => { const bx = cv.getBoundingClientRect(); return [(e.clientX - bx.left) * CW / bx.width, (e.clientY - bx.top) * CH / bx.height]; };
+      const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+      const noise = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
+      const seg = (c, a, b) => { c.lineWidth = size * (tool === 'pencil' ? .6 : 1); c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0] + .1, b[1] + .1); c.stroke(); };
+      // bucket: fills the shape under the finger, stopping at the page's dark lines and at other colours
+      const fill = (px, py) => { const w = document.createElement('canvas'); w.width = CW; w.height = CH; const wc = w.getContext('2d'); wc.fillStyle = '#fff'; wc.fillRect(0, 0, CW, CH);
+        try { wc.drawImage(page, 0, 0, CW, CH); } catch (x) {} wc.drawImage(cv, 0, 0); const src = wc.getImageData(0, 0, CW, CH).data, out = cx.getImageData(0, 0, CW, CH), o = out.data;
+        px |= 0; py |= 0; { const k0 = (py * CW + px) * 4; if (src[k0] + src[k0 + 1] + src[k0 + 2] < 230) return; }   // never from a dark line: it would run along every outline
+        const s0 = (py * CW + px) * 4, R = src[s0], G = src[s0 + 1], B = src[s0 + 2], [fr2, fg, fb] = rgb(col), seen = new Uint8Array(CW * CH), st = [py * CW + px]; seen[st[0]] = 1;
+        const like = p => { const k = p * 4; return Math.abs(src[k] - R) + Math.abs(src[k + 1] - G) + Math.abs(src[k + 2] - B) < 70; };
+        while (st.length) { const p = st.pop(), k = p * 4, x = p % CW; o[k] = fr2; o[k + 1] = fg; o[k + 2] = fb; o[k + 3] = 255;
+          if (x > 0 && !seen[p - 1] && like(p - 1)) { seen[p - 1] = 1; st.push(p - 1); } if (x < CW - 1 && !seen[p + 1] && like(p + 1)) { seen[p + 1] = 1; st.push(p + 1); }
+          if (p >= CW && !seen[p - CW] && like(p - CW)) { seen[p - CW] = 1; st.push(p - CW); } if (p < CW * (CH - 1) && !seen[p + CW] && like(p + CW)) { seen[p + CW] = 1; st.push(p + CW); } }
+        cx.putImageData(out, 0, 0); };
+      cv.onpointerdown = e => { if (busy) return; e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) {} keep(); const p = pt(e);
+        if (tool === 'fill') { fill(p[0], p[1]); sfx.tap(); used(marks + 1); return; }
+        down = true; last = p; tp.style.opacity = tool === 'brush' ? .5 : 1;
+        if (tool === 'erase') { cx.globalCompositeOperation = 'destination-out'; seg(cx, p, p); } else { tx.strokeStyle = col; seg(tx, p, p); } };
+      cv.onpointermove = e => { if (!down) return; const p = pt(e); seg(tool === 'erase' ? cx : tx, last, p); last = p; };
+      cv.onpointerup = cv.onpointercancel = () => { if (!down) return; down = false; cx.globalCompositeOperation = 'source-over';
+        if (tool !== 'erase') { if (tool === 'pencil') { const im = tx.getImageData(0, 0, CW, CH), d = im.data; for (let k = 3; k < d.length; k += 4) if (d[k]) { const q = (k - 3) / 4, f = noise(q % CW, q / CW | 0); d[k] = f < .2 ? 10 : d[k] * (.3 + f * .65); } tx.putImageData(im, 0, 0); }
+          cx.globalAlpha = tool === 'brush' ? .5 : 1; cx.drawImage(tp, 0, 0); cx.globalAlpha = 1; tx.clearRect(0, 0, CW, CH); }
+        used(marks + 1); };
+      ['#e5342e', '#ff8a1f', '#ffd21f', '#3fae49', '#2f8fe0', '#8a4fd0', '#7a4a2a', '#1d1a2b'].forEach((cl, j) => { const bl = add(`<div class="ball btn crayon ${j ? '' : 'on'}" data-nosfx style="left:${880 + j * 76}px;top:${top}px;width:66px;height:66px;background:${cl}"></div>`);
+        bl.onclick = () => { col = cl; S.querySelectorAll('.crayon').forEach(x => x.classList.toggle('on', x === bl)); if (tool === 'erase') pickTool('marker'); sfx.tap(); }; });
+      const pickTool = t => { tool = t; S.querySelectorAll('.tool[data-t]').forEach(x => x.classList.toggle('on', x.dataset.t === t)); };
+      [['brush', '🖌️'], ['pencil', '✏️'], ['marker', '🖍️'], ['fill', '🪣'], ['erase', '🧽']].forEach(([t, ic], j) => { add(`<div class="tool btn ${t === tool ? 'on' : ''}" data-t="${t}" data-nosfx style="left:${880 + j * 82}px;top:${top + 88}px">${ic}</div>`).onclick = () => { pickTool(t); sfx.tap(); }; });
+      [12, 22, 40].forEach((z, j) => { const b = add(`<div class="tool size btn ${z === size ? 'on' : ''}" data-nosfx style="left:${1300 + j * 62}px;top:${top + 96}px"><i style="width:${10 + j * 12}px;height:${10 + j * 12}px"></i></div>`);
+        b.onclick = () => { size = z; S.querySelectorAll('.tool.size').forEach(x => x.classList.toggle('on', x === b)); sfx.tap(); }; });
+      add(`<div class="tool btn" data-nosfx style="left:880px;top:${top + 206}px">↩️</div>`).onclick = () => { const u = undo.pop(); if (!u) return; cx.putImageData(u[0], 0, 0); used(u[1]); sfx.tap(); };
+      add(`<div class="tool btn" data-nosfx style="left:962px;top:${top + 206}px">🗑️</div>`).onclick = () => { if (!marks) return; keep(); cx.clearRect(0, 0, CW, CH); used(0); sfx.tap(); };
+      ok.onclick = () => { if (busy || !marks) return; busy = true;
+        try { const s = document.createElement('canvas'); s.width = CW / 2; s.height = CH / 2; const c = s.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, s.width, s.height); c.drawImage(page, 0, 0, s.width, s.height); c.drawImage(cv, 0, 0, s.width, s.height);
+          s.toBlob(bl => { if (bl) putClip(`${D.id}:draw:${idx[i]}`, bl); }, 'image/jpeg', .8); } catch (x) {} win(1408, top + 244); }; }
+    if (r.type === 'breathe') { let n = 0; const h = add(`<div class="heart btn" data-nosfx style="left:1085px;top:${top + 4}px">❤️</div>`), cnt = add(`<div class="dots" style="left:880px;width:600px;top:${top + 210}px"><i></i><i></i><i></i></div>`);
+      h.onclick = async () => { if (busy) return; busy = true; tone(180, 120, .5, 'sine', .2); tone(170, 110, .4, 'sine', .16, .28); cnt.children[n].style.background = '#ff5a5a'; n++;
+        const p = add(`<div class="puff" style="left:${1300}px;top:${top + 30 + n * 14}px">후~</div>`); setTimeout(() => p.remove(), 1100); await wait(900); if (!live()) return; if (n >= 3) win(1180, top + 100); else busy = false; }; }
+    // EXPRESS (the book's last activity page): hear it, tap each numbered step to hear it, say the sentence
+    // a lesson page that is only looked at or talked about: ✅ wakes up when the narrator has finished
+    if (r.type === 'look') { const b = add(`<div class="mic btn wait" data-nosfx style="left:1095px;top:${top + 40}px;background:radial-gradient(circle at 35% 30%,#fff,#d9ffd9);box-shadow:0 10px 0 #2a8c4d,0 16px 16px #0003">✅</div>`);
+      after = () => { b.classList.remove('wait'); b.classList.add('go'); }; b.onclick = () => { if (busy) return; win(1180, top + 125); }; }
+    if (r.type === 'hear') after = () => { if (S.querySelector('.go1')) return; const b = add(`<div class="mic btn go go1" style="left:1095px;top:${top + 20}px;background:radial-gradient(circle at 35% 30%,#fff,#d9ffd9);box-shadow:0 10px 0 #2a8c4d,0 16px 16px #0003">▶️</div>`); b.onclick = () => { if (!busy) win(1180, top + 100); }; };
+    if (r.type === 'steps') { const heard = new Set(), q = qc.querySelector('.q');
+      r.items.forEach((t, j) => { const b = add(`<div class="ball btn" data-nosfx style="left:${886 + j * 120}px;top:${top + 30}px;width:104px;height:104px;font-size:56px;line-height:90px;background:${C5[j]}">${j + 1}</div>`);
+        b.onclick = async () => { if (busy) return; busy = true; sfx.tap(); anim(b, 'hop'); q.textContent = t; anim(q, 'pop'); await say(t); if (!live()) return; heard.add(j); b.textContent = '⭐';
+          if (heard.size === r.items.length) win(1180, top + 80); else busy = false; }; }); }
+    if (r.type === 'say') after = () => { if (S.querySelector('.mic')) return;
+      const m = add(`<div class="mic btn go" data-nosfx style="left:1095px;top:${top + 20}px">🎙️<svg width="206" height="206"><circle cx="103" cy="103" r="96" stroke-dasharray="603" stroke-dashoffset="603"/></svg></div>`); sfx.beep();
+      m.onclick = async () => { if (busy) return; busy = true; m.classList.remove('go'); m.classList.add('rec'); sfx.beep(); const ms = Math.min(7000, 2200 + r.text.split(/\s+/).length * 900), c = m.querySelector('circle'); c.style.animation = `ringrun ${ms}ms linear forwards`;
+        const blob = await recordFor(ms); if (!live()) return; m.classList.remove('rec'); c.style.animation = '';
+        if (blob) { await putClip(`${D.id}:express:${i}`, blob); m.firstChild.textContent = '🔈'; await playBlob(blob); if (!live()) return; } else m.firstChild.textContent = '👏';
+        win(1180, top + 100); }; };
+    if (r.type === 'order') { let n = 0; r.pics.forEach((p, j) => { const b = add(`<div class="ord btn" data-nosfx style="left:${98 + j * 460}px;top:372px;width:420px;height:254px;background-image:url(${p})"></div>`);
+        b.onclick = async () => { if (busy || b.querySelector('b')) return; if (r.order[n] === j) { n++; add(`<b class="pop">${n}</b>`, b); anim(b, 'hop'); sfx.tap(); if (n === r.pics.length) win(768, 500); }
+          else { busy = true; anim(b, 'wob'); sfx.wrong(); await say(D.say.again); busy = false; } }; }); }
+    wait(450).then(() => live() && ask()); };
+  show(); }
+// the weeks of a category: one card per week, all open; a finished week shows a star
+function weeks(step, bg, pic, open) { screen(bg); back('story'); const c = C5[STEPS.indexOf(step)], n = N[step], w = 272, gap = 40, x0 = (1536 - n * w - (n - 1) * gap) / 2;
+  add(`${titleHTML()}<div class="ball" style="right:28px;top:16px;width:92px;height:92px;font-size:46px;line-height:80px;background:${c}">${META[step][2]}</div>`);
+  const next = Array.from({ length: n }, (_, k) => k).find(k => !P[step + '_w' + k]);
+  for (let k = 0; k < n; k++) { const el = add(`<div class="sc btn ${k === next ? 'next' : ''}" style="left:${x0 + k * (w + gap)}px;top:210px;height:420px;--r:${[-2.5, 1.5, -1.5, 2][k % 4]}deg;animation-delay:${k * .35}s">${paper(272, 420)}
+     <div class="pic" style="background-image:url(${pic(k)})"></div>
+     <div class="ball" style="left:50%;top:-40px;margin-left:-55px;width:110px;height:110px;font:700 70px/98px Fredoka;background:${c}">${k + 1}</div>
+     <div class="lab" style="top:250px;font-size:44px;color:${c}">${k + 1}주</div><div class="big" style="top:316px">${P[step + '_w' + k] ? '⭐' : '☆'}</div></div>`);
+    el.onclick = () => open(k); }
+  if (next != null) add(`<div class="hand" style="left:${x0 + next * (w + gap) + 110}px;top:612px">👆</div>`); }
+routes.question = () => weeks('question', 'yellow', k => D.question[W.question[k][0]].pic, k => rounds('question', 'yellow', k));
+routes.think = () => weeks('think', 'blue', k => (D.thinkVideo && D.thinkVideo[k] ? D.thinkVideo[k].pages[0].pic : D.think[W.think[k][0]].pic), k => { const v = D.thinkVideo && D.thinkVideo[k], act = () => rounds('think', 'blue', k);
+  v ? player({ file: v.file, pages: v.pages, lang: 'ko', back: 'think', tall: true, then: act }) : act(); });
+
+// ---------- RECORD (Korean and/or English): listen, then say it ----------
+// o = { step, bg, lang, times, list, pkey (progress), clip (recording name), intro, back, end }
+function speaking(o) { const { step, list, lang } = o, en = lang === 'en', n = list.length; let i = (P[o.pkey] || 0) >= n ? 0 : (P[o.pkey] || 0);
+  const show = async first => { const g = screen(o.bg), r = list[i], live = () => g === gen; head(step, i, n > 8, n); if (o.back) S.querySelector('.ibtn').dataset.go = o.back;
+    add(`<div class="frame" style="left:56px;top:128px;width:770px;height:466px"><i style="background-image:url(${r.pic})"></i></div>`);
+    const fs = r.text.length > (en ? 34 : 15) ? 40 : r.text.length > (en ? 20 : 9) ? 50 : 62;
+    add(`<div class="qcard" style="left:880px;top:150px;width:600px;height:230px">${paper(600, 230)}<div class="line ${en ? 'en' : ''}" style="left:0;top:0;width:600px;height:230px;font-size:${fs}px">${r.text}</div></div>`);
+    const ear = add(`<div class="ear" style="left:1143px;top:440px">👂</div>`);
+    const m = add(`<div class="mic btn wait" data-nosfx style="left:1095px;top:420px;display:none">🎙️<svg width="206" height="206"><circle cx="103" cy="103" r="96" stroke-dasharray="603" stroke-dashoffset="603"/></svg></div>`);
+    const skip = add(`<div class="ibtn btn" style="right:40px;bottom:30px">▶️</div>`);
+    const nextLine = () => { if (!live()) return; mark(o.pkey, i + 1); if (i + 1 < n) { i++; show(); } else o.end(); };
+    skip.onclick = () => { stopVoice(); stopRec(); nextLine(); };
+    await wait(400); if (!live()) return;
+    if (first && o.intro) { await say(o.intro); if (!live()) return; await wait(250); }
+    for (let t = 0; t < o.times; t++) { await say(r.text, lang); if (!live()) return; await wait(450); if (!live()) return; }
+    ear.remove(); m.style.display = ''; m.classList.remove('wait'); m.classList.add('go'); sfx.beep();
+    m.onclick = async () => { m.classList.remove('go'); m.classList.add('rec'); sfx.beep();
+      const ms = Math.min(7000, 2200 + r.text.split(/\s+/).length * (en ? 480 : 900)), c = m.querySelector('circle'); c.style.animation = `ringrun ${ms}ms linear forwards`;
+      const blob = await recordFor(ms); if (!live()) return; m.classList.remove('rec'); c.style.animation = '';
+      if (blob) { await putClip(`${o.clip}:${i}`, blob); m.firstChild.textContent = '🔈'; await playBlob(blob); if (!live()) return; } else m.firstChild.textContent = '👏';
+      sfx.right(); burst(1180, 505); await wait(800); nextLine(); }; };
+  show(true); }
+routes.express = () => player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'story', key: 'express', tall: true });   // one video: the book's last activity page
+// RECORD: the child chooses Korean and/or English and reads the whole story; a finished language becomes "my book"
+const recordLang = lang => speaking({ step: 'record', bg: 'purple', lang, times: lang === 'en' ? 2 : 1, list: FLAT[lang], pkey: 'rec_' + lang, clip: `${D.id}:rec:${lang}`, back: 'record', end: () => myBook(lang, true) });
+routes.record = () => chooser('purple', 'record', l => recDone(l) ? '⭐' : P['rec_' + l] ? '🌗' : '☆', l => recDone(l) ? myBook(l) : recordLang(l),
+  (l, x) => { if (recDone(l)) add(`<div class="ibtn btn" style="left:${x + 250}px;top:560px">🎙️</div>`).onclick = () => { P['rec_' + l] = 0; save(); recordLang(l); }; });
+// my book: the pages with the child's own recordings, in order
+routes.mybook = () => { const have = LANGS.filter(([l]) => recDone(l)); if (have.length === 1) return myBook(have[0][0], false, 'done'); if (!have.length) return go('story');
+  chooser('dark', 'record', () => '🎧', l => myBook(l, false, 'mybook')); S.querySelector('.ibtn').dataset.go = 'done'; };
+async function myBook(lang, firstTime, backTo = 'record') { const g = screen('dark'), live = () => g === gen, list = FLAT[lang]; add(`<div class="ibtn btn" data-go="${backTo}" data-down style="left:28px;top:22px">⬅️</div>`);
+  const fr = add(`<div class="frame" style="left:273px;top:14px;width:990px;height:599px"><i></i></div>`), cap = add(`<div class="cap ${lang === 'en' ? 'en' : ''}"></div>`);
+  add(`<div class="ball" style="right:28px;top:16px;width:92px;height:92px;font-size:46px;line-height:80px;background:#b56cff">🎧</div>`);
+  const end = () => firstTime ? party(() => go('story')) : go(backTo);
+  add(`<div class="ibtn btn" style="right:40px;bottom:24px">⏭️</div>`).onclick = end;
+  await say(D.say.myBook); if (!live()) return; let pic = '';
+  for (let i = 0; i < list.length; i++) { const r = list[i]; if (r.pic !== pic) { pic = r.pic; fr.querySelector('i').style.backgroundImage = `url(${pic})`; anim(fr, 'zoom'); }
+    cap.textContent = r.text; anim(cap, 'pop'); const b = await getClip(`${D.id}:rec:${lang}:${i}`); if (!live()) return;
+    if (b) await playBlob(b); else await say(r.text, lang); if (!live()) return; await wait(350); }
+  end(); }
+
+// ---------- finished books: every story; a finished one plays the child's recordings ----------
+routes.done = () => { screen('yellow'); back('front'); const fin = ALL.map(s => finished(s.id)), keep = D.id;
+  add(`<div class="count"><span>🏆</span>${fin.filter(Boolean).length}</div><div class="shelf" style="top:340px"></div><div class="shelf" style="top:610px"></div>`);
+  for (let i = 0; i < 8; i++) { const x = 190 + (i % 4) * 310, y = (i < 4 ? 340 : 610) - 190, s = ALL[i];
+    if (!s) { add(`<div class="fb empty" style="left:${x}px;top:${y}px"><div class="pic"></div></div>`); continue; }
+    const el = add(`<div class="fb btn ${fin[i] ? 'pop' : ''}" style="left:${x}px;top:${y}px"><div class="pic" style="background-image:url(${s.cover});${fin[i] ? '' : 'opacity:.5'}"></div>${fin[i] ? '<div class="medal">🎧</div>' : ''}</div>`);
+    el.onclick = () => { use(s.id); go(fin[i] ? 'mybook' : 'story'); }; } use(keep); };
+
+window.GBKdev = { P: () => P, set: o => { Object.assign(P, o); save(); }, go, use, N: () => N, FLAT: () => FLAT, D: () => D };
+use(localStorage['gbk.cur'] || 'a1');
+go((location.hash || '#front').slice(1));
+})();

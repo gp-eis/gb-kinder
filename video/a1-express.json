@@ -1,0 +1,261 @@
+{
+ "fps": 24,
+ "size": [
+  1280,
+  720
+ ],
+ "total": 52.36,
+ "scenes": [
+  {
+   "id": "title",
+   "scene": "title",
+   "start": 0,
+   "voice": 2.49,
+   "length": 3.39,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "비밀친구 마니또!",
+     "at": 0,
+     "length": 1.28,
+     "file": "voice/title-0.wav"
+    },
+    {
+     "who": "nar",
+     "text": "마니또가 뭘까요?",
+     "at": 1.43,
+     "length": 1.06,
+     "file": "voice/title-1.wav"
+    }
+   ]
+  },
+  {
+   "id": "what",
+   "scene": "what",
+   "start": 3.39,
+   "voice": 4.17,
+   "length": 5.07,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "마니또는 나를 몰래 도와주고,",
+     "at": 0,
+     "length": 2.11,
+     "file": "voice/what-0.wav"
+    },
+    {
+     "who": "nar",
+     "text": "기쁘게 해 주는 비밀 친구예요.",
+     "at": 2.26,
+     "length": 1.91,
+     "file": "voice/what-1.wav"
+    }
+   ]
+  },
+  {
+   "id": "how1",
+   "scene": "how1",
+   "start": 8.46,
+   "voice": 6.29,
+   "length": 7.19,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "마니또 놀이, 이렇게 해요!",
+     "at": 0,
+     "length": 2.05,
+     "file": "voice/how1-0.wav"
+    },
+    {
+     "who": "nar",
+     "text": "하나! 친구 이름을 뽑아요.",
+     "at": 2.2,
+     "length": 1.88,
+     "file": "voice/how1-1.wav"
+    },
+    {
+     "who": "nar",
+     "text": "나의 비밀 친구가 정해졌어요!",
+     "at": 4.23,
+     "length": 2.06,
+     "file": "voice/how1-2.wav"
+    }
+   ]
+  },
+  {
+   "id": "how2",
+   "scene": "how2",
+   "start": 15.65,
+   "voice": 3.6,
+   "length": 4.5,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "둘! 내 친구가 무엇을 좋아하는지",
+     "at": 0,
+     "length": 2.49,
+     "file": "voice/how2-0.wav"
+    },
+    {
+     "who": "nar",
+     "text": "잘 살펴봐요.",
+     "at": 2.64,
+     "length": 0.96,
+     "file": "voice/how2-1.wav"
+    }
+   ]
+  },
+  {
+   "id": "how3",
+   "scene": "how3",
+   "start": 20.15,
+   "voice": 3.66,
+   "length": 4.56,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "셋! 친구 몰래 도와주고,",
+     "at": 0,
+     "length": 2.32,
+     "file": "voice/how3-0.wav"
+    },
+    {
+     "who": "nar",
+     "text": "사랑을 표현해요.",
+     "at": 2.47,
+     "length": 1.19,
+     "file": "voice/how3-1.wav"
+    }
+   ]
+  },
+  {
+   "id": "how4",
+   "scene": "how4",
+   "start": 24.71,
+   "voice": 3.36,
+   "length": 4.26,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "넷! 예쁜 그림이나 작은 선물을",
+     "at": 0,
+     "length": 2.35,
+     "file": "voice/how4-0.wav"
+    },
+    {
+     "who": "nar",
+     "text": "몰래 전해요.",
+     "at": 2.5,
+     "length": 0.86,
+     "file": "voice/how4-1.wav"
+    }
+   ]
+  },
+  {
+   "id": "promise",
+   "scene": "promise",
+   "start": 28.97,
+   "voice": 2.94,
+   "length": 3.94,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "쉿!",
+     "at": 0,
+     "length": 0.25,
+     "file": "voice/promise-0.wav"
+    },
+    {
+     "who": "nar",
+     "text": "비밀 친구가 들키지 않도록 조심해요.",
+     "at": 0.4,
+     "length": 2.54,
+     "file": "voice/promise-1.wav"
+    }
+   ]
+  },
+  {
+   "id": "reveal",
+   "scene": "reveal",
+   "start": 32.91,
+   "voice": 5.54,
+   "length": 6.44,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "일주일 뒤, 짜잔!",
+     "at": 0,
+     "length": 1.56,
+     "file": "voice/reveal-0.wav"
+    },
+    {
+     "who": "nar",
+     "text": "마니또를 공개해요!",
+     "at": 1.71,
+     "length": 1.44,
+     "file": "voice/reveal-1.wav"
+    },
+    {
+     "who": "nar",
+     "text": "내가 몰래 도와준 친구를 소개해요.",
+     "at": 3.3,
+     "length": 2.24,
+     "file": "voice/reveal-2.wav"
+    }
+   ]
+  },
+  {
+   "id": "thanks",
+   "scene": "thanks",
+   "start": 39.35,
+   "voice": 8.44,
+   "length": 9.34,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "마음의 선물을 전하고,",
+     "at": 0,
+     "length": 1.81,
+     "file": "voice/thanks-0.wav"
+    },
+    {
+     "who": "nar",
+     "text": "고마웠던 마음을 이야기해요.",
+     "at": 1.96,
+     "length": 1.8,
+     "file": "voice/thanks-1.wav"
+    },
+    {
+     "who": "nar",
+     "text": "꼭 안아 주거나, 하이파이브!",
+     "at": 3.91,
+     "length": 2.15,
+     "file": "voice/thanks-2.wav"
+    },
+    {
+     "who": "nar",
+     "text": "다 함께 사진도 찍어요. 찰칵!",
+     "at": 6.21,
+     "length": 2.23,
+     "file": "voice/thanks-3.wav"
+    }
+   ]
+  },
+  {
+   "id": "end",
+   "scene": "end",
+   "start": 48.69,
+   "voice": 1.67,
+   "length": 3.67,
+   "parts": [
+    {
+     "who": "nar",
+     "text": "친구는 최고의 선물이에요!",
+     "at": 0,
+     "length": 1.67,
+     "file": "voice/end-0.wav"
+    }
+   ]
+  }
+ ]
+}
