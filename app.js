@@ -208,6 +208,31 @@ function rounds(step, bg, wk) { const idx = W[step][wk]; let i = 0;
         if (to !== sel) { busy = true; sfx.wrong(); anim(fr, 'wob'); await say(D.say.again); if (live()) busy = false; return; }
         const p = r.pairs[sel]; done.add(sel); selR.style.display = 'none'; ring(p.from); ring(p.to); chips[sel].classList.add('ok'); sfx.right(); burst(190 + p.to[0] * 500, 112 + p.to[1] * 605); busy = true; await say(p.say); if (!live()) return; veil(-1); sel = -1;
         if (done.size === r.pairs.length) return win(441, 400); busy = false; }; }
+    /* workbook tracing page made interactive and CHECKED (user 24 Dec: page 31 "was always going to be a tracing activity"): one speech
+       bubble of the page fills the screen; the page's own printed dots turn into solid line as the finger passes; a letter is done when
+       90% of its dots are covered (any direction); all letters -> the words are said, then the next bubble. Dots: tools/trace_dots.py. */
+    if (r.type === 'trace') { qc.style.display = 'none'; let pi = 0, lock = false, raf = 0;
+      const tf = add('<div style="position:absolute;inset:0;background-repeat:no-repeat;touch-action:none"><canvas width="1536" height="735" style="position:absolute;inset:0"></canvas></div>'); S.insertBefore(tf, S.querySelector('.parts'));
+      const cx = tf.firstChild.getContext('2d'), hear = add('<div class="ibtn btn" data-nosfx style="left:1428px;top:124px">🔊</div>'); hear.onclick = () => { if (!busy) ask(); };
+      const stars = add('<div style="position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:10px;background:#fff8e6;border-radius:40px;padding:8px 22px;box-shadow:0 6px 0 #d99a2b;font-size:36px"></div>');
+      const hand = add('<div style="position:absolute;font-size:70px;pointer-events:none;transform:translate(-18px,-6px);filter:drop-shadow(0 4px 4px #0006);animation:bob .6s infinite alternate">👆</div>');
+      let dots = [], P = null, k = 1;
+      const done = li => { const a = dots.filter(d => d.li === li); return a.filter(d => d.on).length >= a.length * .9; };
+      const cur = () => P.letters.findIndex((_, i) => !done(i));
+      const open = () => { P = r.parts[pi]; k = 1536 / P.crop[2]; tf.style.backgroundImage = 'url(' + r.page + ')'; tf.style.backgroundSize = r.pw * k + 'px auto'; tf.style.backgroundPosition = -P.crop[0] * k + 'px ' + -P.crop[1] * k + 'px';
+        dots = []; for (const [x, y] of P.dots) { const li = P.letters.findIndex(b => x >= b[0] && x < b[2] && y >= b[1] && y < b[3]); if (li >= 0) dots.push({ x: (x - P.crop[0]) * k, y: (y - P.crop[1]) * k, li, on: false }); }
+        stars.innerHTML = P.letters.map(() => '<i style="font-style:normal;filter:grayscale(1);opacity:.35;transition:.3s">⭐</i>').join(''); const f = dots.filter(d => d.li === 0).sort((a, b) => a.y - b.y || a.x - b.x)[0]; hand.style.display = ''; hand.style.left = f.x + 'px'; hand.style.top = f.y + 'px'; };
+      const paint = now => { if (!live()) return; cx.clearRect(0, 0, 1536, 735); const pu = 1 + .25 * Math.sin(now / 260), c = cur(); cx.lineCap = 'round'; cx.strokeStyle = P.col; cx.lineWidth = 17;
+        for (let a = 0; a < dots.length; a++) for (let b = a + 1; b < dots.length; b++) { const A = dots[a], B = dots[b]; if (A.on && B.on && A.li === B.li && Math.hypot(A.x - B.x, A.y - B.y) < 30) { cx.beginPath(); cx.moveTo(A.x, A.y); cx.lineTo(B.x, B.y); cx.stroke(); } }
+        for (const d of dots) { if (d.on) { cx.fillStyle = P.col; cx.beginPath(); cx.arc(d.x, d.y, 8.5, 0, 7); cx.fill(); } else if (d.li === c) { cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(d.x, d.y, 9 * pu, 0, 7); cx.fill(); cx.fillStyle = '#ffc21a'; cx.beginPath(); cx.arc(d.x, d.y, 6 * pu, 0, 7); cx.fill(); } }
+        raf = requestAnimationFrame(paint); };
+      const touch = async e => { if (lock) return; const bx = S.getBoundingClientRect(), z = bx.width / 1536, x = (e.clientX - bx.left) / z, y = (e.clientY - bx.top) / z; let hit = false; const before = cur();
+        for (const d of dots) if (!d.on && Math.hypot(d.x - x, d.y - y) < 26) { d.on = true; hit = true; } if (!hit) return;
+        P.letters.forEach((_, i) => { if (done(i)) { dots.forEach(d => { if (d.li === i) d.on = true; }); const st = stars.children[i]; if (st.style.opacity !== '1') { st.style.opacity = 1; st.style.filter = 'none'; st.style.transform = 'scale(1.15)'; const a = dots.filter(d => d.li === i); sfx.tap(); burst(a.reduce((n, d) => n + d.x, 0) / a.length, a.reduce((n, d) => n + d.y, 0) / a.length); } } });
+        if (cur() >= 0) return; lock = true; down = false; sfx.right(); await wait(500); if (!live()) return; window.speechSynthesis && speechSynthesis.cancel(); stopVoice(); await say(P.say); if (!live()) return; await wait(500); if (!live()) return;
+        if (++pi < r.parts.length) { open(); lock = false; } else { cancelAnimationFrame(raf); win(768, 360); } };
+      let down = false; tf.onpointerdown = e => { down = true; hand.style.display = 'none'; tf.setPointerCapture && tf.setPointerCapture(e.pointerId); touch(e); }; tf.onpointermove = e => { if (down) touch(e); }; tf.onpointerup = tf.onpointercancel = () => { down = false; };
+      open(); raf = requestAnimationFrame(paint); }
     if (r.type === 'find') { const fr = add(`<div class="frame btn" data-nosfx style="left:56px;top:${r.h ? 128 : 176}px;width:770px;height:${r.h || 343}px"><i style="background-image:url(${r.pic})"></i></div>`), found = new Set(), asp = 770 / (r.h || 343), rad = r.rad || .3;
       // r.seek: the narrator names one thing at a time ("로지를 찾아보세요!") and only that one counts
       const chips = r.items.map((it, j) => add(`<div class="pick word" style="left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px">${it.t}</div>`));
