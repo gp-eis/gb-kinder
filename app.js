@@ -281,28 +281,60 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
       const stars = add('<div style="position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:10px;background:#fff8e6;border-radius:40px;padding:8px 22px;box-shadow:0 6px 0 #d99a2b;font-size:36px"></div>');
       const hand = add('<div style="position:absolute;font-size:70px;pointer-events:none;transform:translate(-18px,-6px);filter:drop-shadow(0 4px 4px #0006);animation:bob .6s infinite alternate">👆</div>');
       let dots = [], P = null, k = 1, last = null;
-      const REACH = 60, NEED = .5;   // boss 28 Dec: lenient for 3-year-olds. A finger within 60 px of a dot counts (was 26), a letter is done at half its dots (was 90%), and a fast scribble counts along its whole path
+      /* user 28 Dec night: "the tracing still feels a bit off". Three changes: the child's own finger line is drawn (ink), only the letter whose turn it is
+         can light up (a touch no longer lights dots of the letters beside it), and the line sits closer to the finger (42 px, was 60) with 65% of a
+         letter needed (was 50%) so a letter no longer fills itself in when half is still untouched. */
+      let ink = [];
+      const REACH = 42, NEED = .65;   // boss 28 Dec: lenient for 3-year-olds. A finger within 60 px of a dot counts (was 26), a letter is done at half its dots (was 90%), and a fast scribble counts along its whole path
       /* user 28 Dec: tracing only the top bar of ㄱ finished the whole letter. Half the dots is not enough on its own: the letter's box is cut
          into four corners and EVERY corner that holds part of the letter must be traced too (40% of its dots), so no part can be left out. */
       const done = li => { const a = dots.filter(d => d.li === li); if (a.filter(d => d.on).length < a.length * NEED) return false;
+        { const sk = {}; for (const d of a) if (d.sk >= 0) { const s = sk[d.sk] = sk[d.sk] || [0, 0]; s[0]++; if (d.on) s[1]++; } if (Object.values(sk).some(([n, on]) => n >= 4 && on < n * .5)) return false; }
         const xs = a.map(d => d.x), ys = a.map(d => d.y), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
         return [0, 1, 2, 3].every(c => { const q = a.filter(d => (d.x > mx) + 2 * (d.y > my) === c); return q.length < a.length * .1 || q.filter(d => d.on).length >= q.length * .4; }); };
       const cur = () => P.letters.findIndex((_, i) => !done(i));
       const open = () => { P = r.parts[pi]; k = 1536 / P.crop[2]; tf.style.backgroundImage = r.page ? 'url(' + r.page + ')' : 'none'; tf.style.backgroundSize = r.pw * k + 'px auto'; tf.style.backgroundPosition = -P.crop[0] * k + 'px ' + -P.crop[1] * k + 'px';
-        dots = []; for (const [x, y] of P.dots) { const li = P.letters.findIndex(b => x >= b[0] && x < b[2] && y >= b[1] && y < b[3]); if (li >= 0) dots.push({ x: (x - P.crop[0]) * k, y: (y - P.crop[1]) * k, li, on: false }); }
+        dots = []; ink = []; for (const [x, y] of P.dots) { const li = P.letters.findIndex(b => x >= b[0] && x < b[2] && y >= b[1] && y < b[3]); if (li >= 0) dots.push({ x: (x - P.crop[0]) * k, y: (y - P.crop[1]) * k, li, on: false }); }
+        /* user 28 Dec night: drawing only the down line of ㅏ also filled its little side bar. Every dot now knows which way its stroke runs (from the dots
+           around it) and which stroke it belongs to (neighbours running the same way). A finger lights a dot from a distance only when it MOVES ALONG
+           that stroke; crossing it lights just the dots right under the finger. And a letter is done only when every one of its strokes is traced. */
+        for (const d of dots) { const nb = dots.filter(e => e.li === d.li && Math.hypot(e.x - d.x, e.y - d.y) < 36), n = nb.length, mx = nb.reduce((s, e) => s + e.x, 0) / n, my = nb.reduce((s, e) => s + e.y, 0) / n;
+          let sxx = 0, syy = 0, sxy = 0; for (const e of nb) { sxx += (e.x - mx) ** 2; syy += (e.y - my) ** 2; sxy += (e.x - mx) * (e.y - my); }
+          const th = .5 * Math.atan2(2 * sxy, sxx - syy), tr = sxx + syy, df = Math.hypot(sxx - syy, 2 * sxy), l1 = (tr + df) / 2, l2 = (tr - df) / 2; d.ux = Math.cos(th); d.uy = Math.sin(th); d.an = n < 3 || l1 <= 0 ? 0 : 1 - l2 / l1; d.sk = -1; }
+        { let ns = 0; const line = d => d.an > .8; for (const d of dots) { if (!line(d) || d.sk >= 0) continue; d.sk = ns; const st = [d]; while (st.length) { const c = st.pop(); for (const e of dots) if (e.sk < 0 && line(e) && e.li === c.li && Math.hypot(e.x - c.x, e.y - c.y) < 32 && Math.abs(e.ux * c.ux + e.uy * c.uy) > .8) { e.sk = ns; st.push(e); } } ns++; } }
         stars.innerHTML = P.letters.map(() => '<i style="font-style:normal;filter:grayscale(1);opacity:.35;transition:.3s">⭐</i>').join(''); const f = dots.filter(d => d.li === 0).sort((a, b) => a.y - b.y || a.x - b.x)[0]; hand.style.display = ''; hand.style.left = f.x + 'px'; hand.style.top = f.y + 'px'; };
-      const paint = now => { if (!live()) return; cx.clearRect(0, 0, 1536, 735); const pu = 1 + .25 * Math.sin(now / 260), c = cur(); cx.lineCap = 'round'; cx.strokeStyle = P.col; cx.lineWidth = 17;
-        for (let a = 0; a < dots.length; a++) for (let b = a + 1; b < dots.length; b++) { const A = dots[a], B = dots[b]; if (A.on && B.on && A.li === B.li && Math.hypot(A.x - B.x, A.y - B.y) < 30) { cx.beginPath(); cx.moveTo(A.x, A.y); cx.lineTo(B.x, B.y); cx.stroke(); } }
-        if (WT) for (const d of dots) if (!d.on && d.li !== c) { cx.fillStyle = '#cfc6b4'; cx.beginPath(); cx.arc(d.x, d.y, 7, 0, 7); cx.fill(); }   // letters still waiting: grey dots
-        for (const d of dots) { if (d.on) { cx.fillStyle = P.col; cx.beginPath(); cx.arc(d.x, d.y, 8.5, 0, 7); cx.fill(); } else if (d.li === c) { cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(d.x, d.y, 9 * pu, 0, 7); cx.fill(); cx.fillStyle = '#ffc21a'; cx.beginPath(); cx.arc(d.x, d.y, 6 * pu, 0, 7); cx.fill(); } }
+      /* user 28 Dec night: "I would like the 기능 we have in the GB Magic Library writing (tracing)" = ../cest-la-vie/app/coloring/tracing.js: the dotted
+         letters are only a GUIDE, the child's own pen line stays exactly as written, nothing fills itself in, with Undo, Start again and Done.
+         Kept from GB Kinder: it is CHECKED. Each pen stroke quietly marks the guide dots it runs along (apply); a letter's star lights when all its
+         strokes are written; Done finishes when every letter has its star, otherwise the missing dots flash and the voice asks to try again. */
+      let flash = 0, cs = null;
+      const box = (d, x, y) => { const b = P.letters[d.li]; return x > (b[0] - P.crop[0]) * k - 20 && x < (b[2] - P.crop[0]) * k + 20 && y > (b[1] - P.crop[1]) * k - 20 && y < (b[3] - P.crop[1]) * k + 20; };
+      const apply = (st, x, y) => { const from = st.last || { x, y }, n = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / 12));
+        if (!st.last) { st.anc = { x, y }; st.dir = null; } else if (Math.hypot(x - st.anc.x, y - st.anc.y) > 12) { const l = Math.hypot(x - st.anc.x, y - st.anc.y); st.dir = [(x - st.anc.x) / l, (y - st.anc.y) / l]; st.anc = { x, y }; } st.last = { x, y };
+        for (let q = 1; q <= n; q++) { const px = from.x + (x - from.x) * q / n, py = from.y + (y - from.y) * q / n;
+          for (const d of dots) if (!d.on) { const ds = Math.hypot(d.x - px, d.y - py); if (ds < 16 || (ds < REACH && box(d, px, py) && (d.an <= .8 || (st.dir && Math.abs(st.dir[0] * d.ux + st.dir[1] * d.uy) > .5)))) d.on = true; } } };
+      const redo = () => { dots.forEach(d => d.on = false); for (const s of ink) { const st = {}; for (const p of s) apply(st, p[0], p[1]); } };
+      const marks = quiet => { P.letters.forEach((_, i) => { const st = stars.children[i], ok = done(i), was = st.style.opacity === '1'; st.style.opacity = ok ? 1 : .35; st.style.filter = ok ? 'none' : 'grayscale(1)'; st.style.transform = ok ? 'scale(1.15)' : '';
+          if (ok && !was && !quiet) { const a = dots.filter(d => d.li === i); sfx.tap(); burst(a.reduce((n, d) => n + d.x, 0) / a.length, a.reduce((n, d) => n + d.y, 0) / a.length); } });
+        const all = cur() < 0; ok.style.opacity = ink.length ? 1 : .4; ok.style.animation = all ? 'bob .5s infinite alternate' : ''; un.style.opacity = bin.style.opacity = ink.length ? 1 : .4;
+        if (all) { hand.style.display = ''; hand.style.left = '1456px'; hand.style.top = '578px'; } else if (ink.length) hand.style.display = 'none'; };
+      const un = add('<div class="ibtn btn" data-nosfx style="left:1428px;top:232px">↩️</div>'), bin = add('<div class="ibtn btn" data-nosfx style="left:1428px;top:340px">🗑️</div>'), ok = add('<div class="ibtn btn" data-nosfx style="left:1428px;top:500px">✅</div>');
+      un.onclick = () => { if (lock || !ink.length) return; ink.pop(); redo(); marks(true); sfx.tap(); };
+      bin.onclick = () => { if (lock || !ink.length) return; ink = []; redo(); marks(true); sfx.tap(); };
+      ok.onclick = async () => { if (lock || !ink.length) return; if (cur() >= 0) { lock = true; flash = performance.now() + 2200; sfx.wrong(); await say(D.say.again); if (live()) lock = false; return; }
+        lock = true; cs = null; hand.style.display = 'none'; sfx.right(); await wait(500); if (!live()) return; stopVoice(); { const hi = tf.querySelector('.hl1 i'); if (hi) { hi.style.opacity = 1; anim(hi.parentNode, 'hop'); } } await say(P.say); if (!live()) return; await wait(500); if (!live()) return;
+        if (++pi < r.parts.length) { open(); marks(true); lock = false; } else { cancelAnimationFrame(raf); win(768, 360); } };
+      const paint = now => { if (!live()) return; cx.clearRect(0, 0, 1536, 735); const fl = now < flash, pu = 1 + .3 * Math.sin(now / 120);
+        for (const d of dots) { if (d.on) continue; if (fl) { cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(d.x, d.y, 10 * pu, 0, 7); cx.fill(); cx.fillStyle = '#ffb400'; cx.beginPath(); cx.arc(d.x, d.y, 7 * pu, 0, 7); cx.fill(); }
+          else if (WT) { cx.fillStyle = '#b9ae98'; cx.beginPath(); cx.arc(d.x, d.y, 7, 0, 7); cx.fill(); } }
+        cx.lineCap = cx.lineJoin = 'round'; cx.strokeStyle = cx.fillStyle = P.col; cx.lineWidth = 17;
+        for (const s of ink) { cx.beginPath(); s.forEach((p, i) => i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1])); cx.stroke(); cx.beginPath(); cx.arc(s[0][0], s[0][1], 8.5, 0, 7); cx.fill(); }
         raf = requestAnimationFrame(paint); };
-      const touch = async e => { if (lock) return; const [tx0, ty0] = frac(e, S), x = tx0 * 1536, y = ty0 * 735; let hit = false; const from = last || { x, y }, n = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / 20)); last = { x, y };
-        for (let q = 1; q <= n; q++) { const px = from.x + (x - from.x) * q / n, py = from.y + (y - from.y) * q / n; for (const d of dots) if (!d.on && Math.hypot(d.x - px, d.y - py) < REACH) { d.on = true; hit = true; } } if (!hit) return;
-        P.letters.forEach((_, i) => { if (done(i)) { dots.forEach(d => { if (d.li === i) d.on = true; }); const st = stars.children[i]; if (st.style.opacity !== '1') { st.style.opacity = 1; st.style.filter = 'none'; st.style.transform = 'scale(1.15)'; const a = dots.filter(d => d.li === i); sfx.tap(); burst(a.reduce((n, d) => n + d.x, 0) / a.length, a.reduce((n, d) => n + d.y, 0) / a.length); } } });
-        if (cur() >= 0) return; lock = true; down = false; sfx.right(); await wait(500); if (!live()) return; window.speechSynthesis && speechSynthesis.cancel(); stopVoice(); { const hi = tf.querySelector('.hl1 i'); if (hi) { hi.style.opacity = 1; anim(hi.parentNode, 'hop'); } } await say(P.say); if (!live()) return; await wait(500); if (!live()) return;
-        if (++pi < r.parts.length) { open(); lock = false; } else { cancelAnimationFrame(raf); win(768, 360); } };
-      let down = false; tf.onpointerdown = e => { down = true; last = null; hand.style.display = 'none'; tf.setPointerCapture && tf.setPointerCapture(e.pointerId); touch(e); }; tf.onpointermove = e => { if (down) touch(e); }; tf.onpointerup = tf.onpointercancel = () => { down = false; };
-      open(); raf = requestAnimationFrame(paint); }
+      const pt = e => { const [fx, fy] = frac(e, S); return [fx * 1536, fy * 735]; };
+      tf.onpointerdown = e => { if (lock) return; try { tf.setPointerCapture(e.pointerId); } catch (_) {} const p = pt(e); cs = { pts: [p] }; ink.push(cs.pts); apply(cs, p[0], p[1]); marks(); };
+      tf.onpointermove = e => { if (!cs || lock) return; const p = pt(e), l = cs.pts[cs.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 3) return; cs.pts.push(p); apply(cs, p[0], p[1]); marks(); };
+      tf.onpointerup = tf.onpointercancel = () => { cs = null; };
+      open(); marks(true); raf = requestAnimationFrame(paint); }
     /* EXPRESS weeks 2-4 (boss 28 Dec): the story's present box. Letters bob around it; only this week's letter may go in
        (r.letter, r.others). A right tap flies into the box, a wrong one wobbles and stays out. */
     /* MANITO frame (boss 28 Dec: the letter activities must match the story's 활동, 비밀친구 마니또). 'manito' = draw a card: the secret
