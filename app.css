@@ -112,3 +112,15 @@ video.full{position:absolute;inset:0;width:100%;height:100%;background:#000}
 
 /* matching page: the veil that makes one ribbon stand out */
 .veil{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .45s;pointer-events:none}.veil.on{opacity:1}
+/* numbers you can tap to skip to that activity (user, 28 Dec) */
+.parts.jump i:not(.cur){cursor:pointer;transition:transform .15s}.parts.jump i:not(.cur):hover{transform:scale(1.12)}.parts.jump i:not(.cur):active{transform:scale(.92)}
+.parts.jump i:not(.cur):not(.ok){background:#ffffffb0;color:var(--c)}
+/* glossy 3D toy icons (tools/make_icons.cjs, app/icons.js) */
+img.ic{height:1.18em;width:auto;vertical-align:-.24em;pointer-events:none;user-select:none}
+.ibtn.gl{box-shadow:0 8px 0 var(--d,#c25a00),0 14px 16px #0004;background:radial-gradient(circle at 35% 25%,var(--a,#ffd27a),var(--b,#ff9a1f) 60%,var(--c,#d96a00))}
+.ibtn.gl::after{content:"";position:absolute;left:16%;top:7%;width:68%;height:36%;border-radius:50%;background:linear-gradient(#ffffff8c,#ffffff10);pointer-events:none}
+.ibtn.gl.blue{--a:#9bdcff;--b:#2a8cf0;--c:#1557b8;--d:#0f418c}.ibtn.gl.green{--a:#a4f080;--b:#3cc24a;--c:#168a2c;--d:#0f6b20}.ibtn.gl.purple{--a:#d9bcff;--b:#8c5cf0;--c:#4f24b0;--d:#3b1a8a}
+.ibtn.gl.cream{--a:#fff;--b:#fff3d6;--c:#ffe2a0;--d:#d99a2b}
+.ibtn.gl img.ic{height:1.3em;vertical-align:0}
+img.ic.pic{height:1.3em;vertical-align:-.3em;filter:drop-shadow(0 .05em .04em #0004)}
+.pick span img.ic{display:inline-block;width:auto;height:1.25em;margin:0;background:none;border-radius:0;vertical-align:middle}

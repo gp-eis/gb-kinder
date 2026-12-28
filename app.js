@@ -9,19 +9,19 @@ let D, STORY, FLAT, N, W, KEY, P = {};
 function use(id) { D = ALL.find(s => s.id === id) || ALL[0]; D.say = SAY;
   STORY = { ko: D.listen, en: D.record.reduce((a, r) => { const p = a[a.length - 1]; p && p.pic === r.pic ? p.lines.push(r.text) : a.push({ pic: r.pic, lines: [r.text] }); return a; }, []) };
   FLAT = { ko: D.listen.flatMap(p => p.lines.map(t => ({ pic: p.pic, text: t }))), en: D.record };
-  W = D.weeks || {}; N = { question: (W.question || []).length, think: (W.think || []).length, express: D.express ? 1 : 0 };   // N = how many weeks a category has
-  KEY = 'gbk.' + D.id; P = {}; try { P = JSON.parse(localStorage[KEY] || '{}'); } catch (e) {} localStorage['gbk.cur'] = D.id; }
+  W = D.weeks || {}; N = { question: (W.question || []).length, think: (W.think || []).length, express: W.express ? W.express.length : D.express ? 1 : 0 };   // N = how many weeks a category has
+  KEY = 'gbk.' + D.id; P = {}; try { P = JSON.parse(localStorage[KEY] || '{}'); } catch (e) {} if (W.express && P.express && !P.express_w0) P.express_w0 = 1;   /* the old single Express video = week 1 now */ localStorage['gbk.cur'] = D.id; }
 const has = k => k === 'listen' || k === 'record' || N[k] > 0;                 // a category this story has content for
 const finished = id => { const keep = D.id; use(id); const r = allDone(); use(keep); return r; };
 const LV = { A: '#ff4f4f', B: '#3d8bff', C: '#2fb35f' };
 const titleHTML = () => `<div class="title" style="${D.title.length > 9 ? 'font-size:52px;top:36px' : ''}">${D.title}</div>`;
 const STEPS = ['listen', 'question', 'think', 'express', 'record'];
 const C5 = ['#ff5a5a', '#ffb703', '#4c9bff', '#3cc46b', '#b56cff'];
-const META = { listen: ['LISTEN', '듣기', '🎧'], question: ['QUESTION', '질문하기', '❓'], think: ['THINK', '생각하기', '💡'], express: ['EXPRESS', '표현하기', '💬'], record: ['RECORD', '녹음', '🎙️'] };
+const META = { listen: ['LISTEN', '듣기', '🎧'], question: ['QUESTION', '질문하기', '❓'], think: ['THINK', '생각하기', '💡'], express: ['EXPRESS', '쓰고 재밌게 놀아요', '✏️'], record: ['RECORD', '녹음', '🎙️'] };
 const LANGS = [['ko', '가', '한국어', '#ff5a5a'], ['en', 'ABC', 'English', '#4c9bff']];
 const save = () => { localStorage[KEY] = JSON.stringify(P); };
 const recDone = l => (P['rec_' + l] || 0) >= FLAT[l].length;
-const got = k => k === 'listen' ? (P.listen ? 1 : 0) : k === 'record' ? (recDone('ko') ? 1 : 0) + (recDone('en') ? 1 : 0) : k === 'express' ? (P.express ? 1 : 0) : Array.from({ length: N[k] }, (_, i) => P[k + '_w' + i] ? 1 : 0).reduce((a, b) => a + b, 0);
+const got = k => k === 'listen' ? (P.listen ? 1 : 0) : k === 'record' ? (recDone('ko') ? 1 : 0) + (recDone('en') ? 1 : 0) : k === 'express' && !W.express ? (P.express ? 1 : 0) : Array.from({ length: N[k] }, (_, i) => P[k + '_w' + i] ? 1 : 0).reduce((a, b) => a + b, 0);
 const isDone = k => k === 'listen' || k === 'record' ? got(k) > 0 : got(k) >= N[k], allDone = () => STEPS.filter(has).every(isDone);   // one language is enough to finish LISTEN or RECORD
 const mark = (k, n) => { if ((P[k] || 0) < n) { P[k] = n; save(); } };
 
@@ -169,17 +169,19 @@ async function player({ file, pages, lang, back: backTo, key, tall, seg, after =
   run(0); }
 
 // ---------- QUESTION and THINK: rounds with the narrator ----------
-function head(step, i, small, n = N[step]) { const c = C5[STEPS.indexOf(step)]; back('story');
-  add(`<div class="parts ${small ? 'small' : ''}" style="--c:${c}">${Array.from({ length: n }, (_, j) => `<i class="${j < i ? 'ok' : j === i ? 'cur' : ''}">${j < i ? '⭐' : j + 1}</i>`).join('')}</div>`);
+function head(step, i, small, n = N[step], jump, fin) { const c = C5[STEPS.indexOf(step)]; back('story');
+  const row = add(`<div class="parts ${small ? 'small' : ''} ${jump ? 'jump' : ''}" style="--c:${c}">${Array.from({ length: n }, (_, j) => `<i class="${j === i ? 'cur' : (fin ? fin.has(j) : j < i) ? 'ok' : ''}">${j !== i && (fin ? fin.has(j) : j < i) ? '⭐' : j + 1}</i>`).join('')}</div>`);
+  if (jump) [...row.children].forEach((el, j) => { if (j !== i) el.onclick = () => { sfx.tap(); jump(j); }; });   // user, 28 Dec: children may skip to any number (#3 without doing #1 and #2)
   add(`<div class="ball" style="right:28px;top:16px;width:92px;height:92px;font-size:46px;line-height:80px;background:${c}">${META[step][2]}</div>`); return c; }
 // question text: a line breaks between sentences first, and a number stays with its counter (네 개, never 네 / 개)
 function tidy(t) { return t.replace(/(한|두|세|네|다섯|여섯|몇|모두) (개|명|번|가지|마리)/g, '$1&nbsp;$2').split(/(?<=[.!?]) +/).map(x => '<span style="display:inline-block">' + x + '</span>').join(' '); }
-function rounds(step, bg, wk) { const idx = W[step][wk]; let i = 0;
-  const show = () => { const g = screen(bg), r = D[step][idx[i]]; head(step, i, false, idx.length); S.querySelector('.ibtn').dataset.go = step; let busy = true;
+function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = new Set(); let i = 0, ov = null;   // ov = a round made on the spot (the chosen gift's letter to write)
+    // fin = the numbers really finished (a skipped number keeps its number, no star)
+  const show = () => { const g = screen(bg), r = ov || list[idx[i]]; ov = null; head(step, i, false, idx.length, j => { i = j; show(); }, fin); S.querySelector('.ibtn').dataset.go = step; let busy = true;
     const live = () => g === gen;
     const ask = async () => { busy = true; spk.classList.add('on'); await say(r.q); if (r.type === 'say' && live()) { await wait(300); await say(r.text); } spk.classList.remove('on'); busy = false; if (live() && after) after(); }; let after = null;
     const win = async (x, y) => { busy = true; sfx.right(); burst(x, y); await wait(350); if (!live()) return; await say(r.fb); if (!live()) return; await wait(400); if (!live()) return;
-      i + 1 < idx.length ? (i++, show()) : (mark(step + '_w' + wk, 1), party(() => go(step))); };
+      fin.add(i); i + 1 < idx.length ? (i++, show()) : (mark(step + '_w' + wk, 1), party(() => go(step))); };
     const wide = r.type === 'order', qx = wide ? 318 : 880, qw = wide ? 900 : 600, shown = r.type === 'say' ? r.text : r.q, qh = wide ? 150 : (shown.length > 24 ? 232 : 190);
     if (r.pic && !wide && r.type !== 'find' && r.type !== 'draw' && r.type !== 'match') add(`<div class="frame" style="${r.tall ? 'left:190px;top:112px;width:500px;height:605px' : 'left:56px;top:128px;width:770px;height:466px'}"><i style="background-image:url(${r.pic})"></i></div>`);
     const qc = add(`<div class="qcard" style="left:${qx}px;top:${wide ? 150 : 176}px;width:${qw}px;height:${qh}px">${paper(qw, qh)}<div class="spk btn" data-nosfx>🔊</div><div class="q" style="${wide ? 'top:64px' : ''}">${tidy(shown)}</div></div>`), spk = qc.querySelector('.spk');
@@ -187,7 +189,8 @@ function rounds(step, bg, wk) { const idx = W[step][wk]; let i = 0;
     const top = 176 + qh + 34;
     if (r.type === 'pick') { const n = r.choices.length;
       r.choices.forEach((ch, j) => { let st;
-        if (r.words) st = `left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px`;
+        if (r.wide) st = `left:880px;top:${top + j * 118}px;width:600px;height:100px`;   // two long answers: one under the other
+        else if (r.words) st = `left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px`;
         else { const w = n === 2 ? 250 : 188, gap = n === 2 ? 40 : 18, x0 = 880 + (600 - (n * w + (n - 1) * gap)) / 2; st = `left:${x0 + j * (w + gap)}px;top:${top}px;width:${w}px;height:${ch.img ? 200 : 196}px`; }
         const b = add(`<div class="pick btn ${r.words ? 'word' : ''}" data-nosfx style="${st}">${ch.img ? `<img src="${ch.img}">` : ch.e ? `<span>${ch.e}</span>` : ''}${ch.t}</div>`);
         b.onclick = async () => { if (busy) return; const bx = b.offsetLeft + b.offsetWidth / 2, by = b.offsetTop + b.offsetHeight / 2;
@@ -210,29 +213,82 @@ function rounds(step, bg, wk) { const idx = W[step][wk]; let i = 0;
         if (done.size === r.pairs.length) return win(441, 400); busy = false; }; }
     /* workbook tracing page made interactive and CHECKED (user 24 Dec: page 31 "was always going to be a tracing activity"): one speech
        bubble of the page fills the screen; the page's own printed dots turn into solid line as the finger passes; a letter is done when
-       90% of its dots are covered (any direction); all letters -> the words are said, then the next bubble. Dots: tools/trace_dots.py. */
+       half of its dots are covered (any direction; lenient since 28 Dec); all letters -> the words are said, then the next bubble. Dots: tools/trace_dots.py. */
     if (r.type === 'trace') { qc.style.display = 'none'; let pi = 0, lock = false, raf = 0;
+      /* r.word (EXPRESS weeks 2-4, boss 28 Dec): trace a whole word in big dotted letters made by tools/word_dots.py (no book page behind) */
+      const WSZ = 300, WGAP = 70, WT = window.GBK_TRACE && r.word && GBK_TRACE[r.word], wx0 = WT ? (1536 - (WT.length * WSZ + (WT.length - 1) * WGAP)) / 2 + 60 : 0;
+      if (WT && !r.parts) r.parts = [{ crop: [0, 0, 1536], col: r.col || '#e0313f', say: r.sayw || r.word, letters: WT.map((_, i) => [wx0 + i * (WSZ + WGAP) - WGAP / 2, 0, wx0 + i * (WSZ + WGAP) + WSZ + WGAP / 2, 735]), dots: WT.flatMap((s, i) => s.map(([x, y]) => [wx0 + i * (WSZ + WGAP) + x * WSZ / 100, 196 + y * WSZ / 100])) }];
       const tf = add('<div style="position:absolute;inset:0;background-repeat:no-repeat;touch-action:none"><canvas width="1536" height="735" style="position:absolute;inset:0"></canvas></div>'); S.insertBefore(tf, S.querySelector('.parts'));
       const cx = tf.firstChild.getContext('2d'), hear = add('<div class="ibtn btn" data-nosfx style="left:1428px;top:124px">🔊</div>'); hear.onclick = () => { if (!busy) ask(); };
+      if (WT) { const cw = WT.length * (WSZ + WGAP) + 60, card = document.createElement('div'); card.style.cssText = `position:absolute;left:${wx0 - WGAP / 2 - 30}px;top:150px;width:${cw}px;height:410px;background:#fffaf0;border:8px solid #fff;border-radius:44px;box-shadow:0 10px 0 #0002`; tf.insertBefore(card, tf.firstChild);
+        const em = document.createElement('div'); em.textContent = r.e || '✏️'; em.style.cssText = `position:absolute;left:${wx0 - WGAP / 2 - 250}px;top:250px;width:200px;text-align:center;font-size:150px;line-height:1.2;animation:bob 1.2s infinite alternate;pointer-events:none`; tf.insertBefore(em, tf.firstChild);
+        if (r.label) { const lb = document.createElement('div'); lb.textContent = r.label; lb.style.cssText = `position:absolute;left:${wx0 - WGAP / 2 - 300}px;top:440px;width:300px;text-align:center;font:64px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill;pointer-events:none`; tf.insertBefore(lb, tf.firstChild); } }
       const stars = add('<div style="position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:10px;background:#fff8e6;border-radius:40px;padding:8px 22px;box-shadow:0 6px 0 #d99a2b;font-size:36px"></div>');
       const hand = add('<div style="position:absolute;font-size:70px;pointer-events:none;transform:translate(-18px,-6px);filter:drop-shadow(0 4px 4px #0006);animation:bob .6s infinite alternate">👆</div>');
-      let dots = [], P = null, k = 1;
-      const done = li => { const a = dots.filter(d => d.li === li); return a.filter(d => d.on).length >= a.length * .9; };
+      let dots = [], P = null, k = 1, last = null;
+      const REACH = 60, NEED = .5;   // boss 28 Dec: lenient for 3-year-olds. A finger within 60 px of a dot counts (was 26), a letter is done at half its dots (was 90%), and a fast scribble counts along its whole path
+      /* user 28 Dec: tracing only the top bar of ㄱ finished the whole letter. Half the dots is not enough on its own: the letter's box is cut
+         into four corners and EVERY corner that holds part of the letter must be traced too (40% of its dots), so no part can be left out. */
+      const done = li => { const a = dots.filter(d => d.li === li); if (a.filter(d => d.on).length < a.length * NEED) return false;
+        const xs = a.map(d => d.x), ys = a.map(d => d.y), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+        return [0, 1, 2, 3].every(c => { const q = a.filter(d => (d.x > mx) + 2 * (d.y > my) === c); return q.length < a.length * .1 || q.filter(d => d.on).length >= q.length * .4; }); };
       const cur = () => P.letters.findIndex((_, i) => !done(i));
-      const open = () => { P = r.parts[pi]; k = 1536 / P.crop[2]; tf.style.backgroundImage = 'url(' + r.page + ')'; tf.style.backgroundSize = r.pw * k + 'px auto'; tf.style.backgroundPosition = -P.crop[0] * k + 'px ' + -P.crop[1] * k + 'px';
+      const open = () => { P = r.parts[pi]; k = 1536 / P.crop[2]; tf.style.backgroundImage = r.page ? 'url(' + r.page + ')' : 'none'; tf.style.backgroundSize = r.pw * k + 'px auto'; tf.style.backgroundPosition = -P.crop[0] * k + 'px ' + -P.crop[1] * k + 'px';
         dots = []; for (const [x, y] of P.dots) { const li = P.letters.findIndex(b => x >= b[0] && x < b[2] && y >= b[1] && y < b[3]); if (li >= 0) dots.push({ x: (x - P.crop[0]) * k, y: (y - P.crop[1]) * k, li, on: false }); }
         stars.innerHTML = P.letters.map(() => '<i style="font-style:normal;filter:grayscale(1);opacity:.35;transition:.3s">⭐</i>').join(''); const f = dots.filter(d => d.li === 0).sort((a, b) => a.y - b.y || a.x - b.x)[0]; hand.style.display = ''; hand.style.left = f.x + 'px'; hand.style.top = f.y + 'px'; };
       const paint = now => { if (!live()) return; cx.clearRect(0, 0, 1536, 735); const pu = 1 + .25 * Math.sin(now / 260), c = cur(); cx.lineCap = 'round'; cx.strokeStyle = P.col; cx.lineWidth = 17;
         for (let a = 0; a < dots.length; a++) for (let b = a + 1; b < dots.length; b++) { const A = dots[a], B = dots[b]; if (A.on && B.on && A.li === B.li && Math.hypot(A.x - B.x, A.y - B.y) < 30) { cx.beginPath(); cx.moveTo(A.x, A.y); cx.lineTo(B.x, B.y); cx.stroke(); } }
+        if (WT) for (const d of dots) if (!d.on && d.li !== c) { cx.fillStyle = '#cfc6b4'; cx.beginPath(); cx.arc(d.x, d.y, 7, 0, 7); cx.fill(); }   // letters still waiting: grey dots
         for (const d of dots) { if (d.on) { cx.fillStyle = P.col; cx.beginPath(); cx.arc(d.x, d.y, 8.5, 0, 7); cx.fill(); } else if (d.li === c) { cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(d.x, d.y, 9 * pu, 0, 7); cx.fill(); cx.fillStyle = '#ffc21a'; cx.beginPath(); cx.arc(d.x, d.y, 6 * pu, 0, 7); cx.fill(); } }
         raf = requestAnimationFrame(paint); };
-      const touch = async e => { if (lock) return; const bx = S.getBoundingClientRect(), z = bx.width / 1536, x = (e.clientX - bx.left) / z, y = (e.clientY - bx.top) / z; let hit = false; const before = cur();
-        for (const d of dots) if (!d.on && Math.hypot(d.x - x, d.y - y) < 26) { d.on = true; hit = true; } if (!hit) return;
+      const touch = async e => { if (lock) return; const bx = S.getBoundingClientRect(), z = bx.width / 1536, x = (e.clientX - bx.left) / z, y = (e.clientY - bx.top) / z; let hit = false; const from = last || { x, y }, n = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / 20)); last = { x, y };
+        for (let q = 1; q <= n; q++) { const px = from.x + (x - from.x) * q / n, py = from.y + (y - from.y) * q / n; for (const d of dots) if (!d.on && Math.hypot(d.x - px, d.y - py) < REACH) { d.on = true; hit = true; } } if (!hit) return;
         P.letters.forEach((_, i) => { if (done(i)) { dots.forEach(d => { if (d.li === i) d.on = true; }); const st = stars.children[i]; if (st.style.opacity !== '1') { st.style.opacity = 1; st.style.filter = 'none'; st.style.transform = 'scale(1.15)'; const a = dots.filter(d => d.li === i); sfx.tap(); burst(a.reduce((n, d) => n + d.x, 0) / a.length, a.reduce((n, d) => n + d.y, 0) / a.length); } } });
         if (cur() >= 0) return; lock = true; down = false; sfx.right(); await wait(500); if (!live()) return; window.speechSynthesis && speechSynthesis.cancel(); stopVoice(); await say(P.say); if (!live()) return; await wait(500); if (!live()) return;
         if (++pi < r.parts.length) { open(); lock = false; } else { cancelAnimationFrame(raf); win(768, 360); } };
-      let down = false; tf.onpointerdown = e => { down = true; hand.style.display = 'none'; tf.setPointerCapture && tf.setPointerCapture(e.pointerId); touch(e); }; tf.onpointermove = e => { if (down) touch(e); }; tf.onpointerup = tf.onpointercancel = () => { down = false; };
+      let down = false; tf.onpointerdown = e => { down = true; last = null; hand.style.display = 'none'; tf.setPointerCapture && tf.setPointerCapture(e.pointerId); touch(e); }; tf.onpointermove = e => { if (down) touch(e); }; tf.onpointerup = tf.onpointercancel = () => { down = false; };
       open(); raf = requestAnimationFrame(paint); }
+    /* EXPRESS weeks 2-4 (boss 28 Dec): the story's present box. Letters bob around it; only this week's letter may go in
+       (r.letter, r.others). A right tap flies into the box, a wrong one wobbles and stays out. */
+    /* MANITO frame (boss 28 Dec: the letter activities must match the story's 활동, 비밀친구 마니또). 'manito' = draw a card: the secret
+       friend (kept in P.manito); 'reveal' = the last round of week 4: tap the box, the friend comes out, "내 마니또는 바로 너야!" */
+    const pal = () => D.friends.find(f => f.id === P.manito) || D.friends[2];
+    if (r.type === 'manito' || r.type === 'reveal') { qc.style.display = 'none'; const hear = add('<div class="ibtn btn" data-nosfx style="left:1428px;top:124px">🔊</div>'); hear.onclick = () => { if (!busy) ask(); };
+      add(`<div style="position:absolute;left:0;top:118px;width:1536px;text-align:center;font:58px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill;pointer-events:none">${tidy(r.q)}</div>`);
+      const face = (f, x, y, s) => add(`<img class="pop" src="${f.pic}" style="position:absolute;left:${x - s / 2}px;top:${y - s / 2}px;width:${s}px;height:${s}px;object-fit:contain;filter:drop-shadow(0 10px 0 #0003)">`);   // the friend's whole cut-out (tools/cutouts.py)
+      if (r.type === 'manito') { const order = [...D.friends].sort(() => Math.random() - .5);
+        const cards = order.map((f, j) => { const c = add(`<div class="btn" data-nosfx style="position:absolute;left:${318 + j * 320}px;top:270px;width:260px;height:340px;border-radius:40px;background:${['#e0313f', '#1f5fd0', '#e58a00'][j]};border:10px solid #fff;box-shadow:0 12px 0 #0003;font:170px/320px Jua;text-align:center;color:#fff;animation:bob ${1.1 + j * .15}s infinite alternate;--r:${[-3, 2, -2][j]}deg;transition:opacity .4s">?</div>`);
+          c.onclick = async () => { if (busy) return; busy = true; sfx.tap(); cards.forEach(o => { if (o !== c) o.style.opacity = 0; }); c.style.animation = 'none'; anim(c, 'hop'); await wait(500); if (!live()) return;
+            c.style.opacity = 0; P.manito = f.id; save(); face(f, 448 + j * 320, 420, 300); add(`<div class="pop" style="position:absolute;left:${298 + j * 320}px;top:590px;width:300px;text-align:center;font:70px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill">${f.n}</div>`); r.fb = f.fb; await wait(300); if (live()) win(448 + j * 320, 420); }; return c; }); }
+      else { const f = pal(), box = add('<img class="btn" data-nosfx src="art/cut-box.png" style="position:absolute;left:598px;top:300px;width:340px;height:389px;filter:drop-shadow(0 12px 0 #0003);animation:bob 1s infinite alternate">');
+        box.onclick = async () => { if (busy) return; busy = true; sfx.tap(); box.style.animation = 'none'; anim(box, 'hop'); await wait(450); if (!live()) return; box.style.transition = 'transform .5s,opacity .5s'; box.style.transform = 'translateY(140px) scale(.6)'; box.style.opacity = .0;
+          face(f, 768, 400, 330); add(`<div class="pop" style="position:absolute;left:468px;top:585px;width:600px;text-align:center;font:70px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill">${f.n}</div>`); sfx.right(); burst(768, 400); await wait(500); if (!live()) return; await say(r.say1); if (!live()) return; await wait(300); if (live()) win(768, 400); }; } }
+    if (r.type === 'box') { qc.style.display = 'none'; const hear = add('<div class="ibtn btn" data-nosfx style="left:1428px;top:124px">🔊</div>'); hear.onclick = () => { if (!busy) ask(); };
+      const title = add(`<div style="position:absolute;left:0;top:118px;width:1536px;text-align:center;font:58px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill;pointer-events:none">${tidy(r.q)}</div>`);
+      { const f = pal(); add(`<img src="${f.pic}" style="position:absolute;left:905px;top:440px;width:230px;height:230px;object-fit:contain;object-position:bottom;filter:drop-shadow(0 8px 0 #0003);animation:bob 1.4s infinite alternate;pointer-events:none">`); }   // whose box it is: my secret friend
+      const box = add('<img src="art/cut-box.png" style="position:absolute;left:600px;top:350px;width:300px;height:343px;filter:drop-shadow(0 12px 0 #0003);pointer-events:none">');
+      const stars = add('<div style="position:absolute;left:400px;top:620px;display:flex;gap:10px;background:#fff8e6;border-radius:40px;padding:8px 22px;box-shadow:0 6px 0 #d99a2b;font-size:36px">' + '<i style="font-style:normal;filter:grayscale(1);opacity:.35;transition:.3s">⭐</i>'.repeat(3) + '</div>');
+      const spots = [[150, 250], [420, 330], [1050, 215], [1290, 240], [190, 500], [1250, 470]], tiles = [r.letter, r.others[0], r.letter, r.others[1], r.others[2], r.letter], cols = ['#e0313f', '#1f5fd0', '#e58a00', '#2a9d4a', '#9a3fd0', '#e0218a']; let got = 0;
+      tiles.forEach((ch, j) => { const t = add(`<div class="btn" data-nosfx style="position:absolute;left:${spots[j][0]}px;top:${spots[j][1]}px;width:150px;height:150px;border-radius:38px;background:#fffaf0;border:8px solid #fff;box-shadow:0 10px 0 #0003;font:112px/142px Jua;text-align:center;color:${cols[j]};animation:bob ${1.1 + j * .13}s infinite alternate;--r:${j % 2 ? 4 : -4}deg;transition:left .9s,top .9s,transform .9s,opacity .9s">${ch}</div>`);
+        /* DRAG AND DROP (user 28 Dec: more fun than tapping): pick a letter up, carry it, let go over the box.
+           Right letter -> it drops in; wrong letter -> it jumps back out; let go anywhere else -> it floats home. */
+        const home = spots[j], pos = e => { const bx = S.getBoundingClientRect(), z = bx.width / 1536; return [(e.clientX - bx.left) / z, (e.clientY - bx.top) / z]; }; let grab = null;
+        const back2 = () => { t.style.transition = 'left .45s,top .45s,transform .3s'; t.style.left = home[0] + 'px'; t.style.top = home[1] + 'px'; t.style.transform = ''; t.style.zIndex = ''; setTimeout(() => { if (live() && !t.dataset.in && !grab) t.style.animation = `bob ${1.1 + j * .13}s infinite alternate`; }, 480); };
+        t.style.touchAction = 'none'; t.style.cursor = 'grab';
+        t.onpointerdown = e => { if (busy || t.dataset.in) return; const [x, y] = pos(e); grab = [x - t.offsetLeft, y - t.offsetTop]; hand.style.display = 'none'; sfx.tap(); t.setPointerCapture && t.setPointerCapture(e.pointerId); t.style.animation = 'none'; t.style.transition = 'transform .15s'; t.style.transform = 'scale(1.18) rotate(-4deg)'; t.style.zIndex = 5; };
+        t.onpointermove = e => { if (!grab) return; const [x, y] = pos(e); t.style.left = x - grab[0] + 'px'; t.style.top = y - grab[1] + 'px'; const over = Math.abs(x - grab[0] + 75 - 750) < 190 && Math.abs(y - grab[1] + 75 - 520) < 200; box.style.transform = over ? 'scale(1.08)' : ''; };
+        t.onpointerup = t.onpointercancel = async e => { if (!grab) return; grab = null; box.style.transform = ''; const cx0 = t.offsetLeft + 75, cy0 = t.offsetTop + 75, over = Math.abs(cx0 - 750) < 190 && Math.abs(cy0 - 520) < 200;
+          if (!over) return back2();
+          if (ch !== r.letter) { busy = true; sfx.wrong(); anim(box, 'wob'); back2(); await say(D.say.again); if (live()) busy = false; return; }
+          t.dataset.in = 1; t.style.transition = 'left .45s,top .45s,transform .45s,opacity .45s'; t.style.left = '675px'; t.style.top = '430px'; t.style.transform = 'scale(.2) rotate(200deg)'; t.style.opacity = 0;
+          const st = stars.children[got++]; st.style.opacity = 1; st.style.filter = 'none'; sfx.right(); setTimeout(() => { if (live()) { anim(box, 'hop'); burst(750, 420); } }, 380);
+          if (got === 3) { busy = true; await wait(900); if (live()) win(750, 500); } }; });
+      /* a hand shows the way once: from a right letter to the box */
+      const hand = add('<div style="position:absolute;left:1070px;top:390px;font-size:70px;pointer-events:none;filter:drop-shadow(0 4px 4px #0006);transition:left 1.1s ease-in-out,top 1.1s ease-in-out;z-index:6">👆</div>'); let hi = 0; const wave = setInterval(() => { if (!live() || hand.style.display === 'none') return clearInterval(wave); hi ^= 1; hand.style.left = (hi ? 740 : 1070) + 'px'; hand.style.top = (hi ? 520 : 390) + 'px'; }, 1300); }
+    /* 기억에 남는 선물: every choice starts with this week's letter, so any one is right; the child then WRITES that letter (ov = a trace round) */
+    if (r.type === 'gift') { r.choices.forEach((ch, j) => { const b = add(`<div class="pick btn" data-nosfx style="left:${880 + j * 206}px;top:${top}px;width:188px;height:196px">${ch.img ? `<img src="${ch.img}">` : `<span>${ch.e}</span>`}${ch.t}</div>`);
+        b.onclick = async () => { if (busy) return; busy = true; b.classList.add('ok'); anim(b, 'hop'); sfx.tap(); await say(ch.t); if (!live()) return; await wait(250); if (!live()) return;
+          ov = { type: 'trace', word: r.letter, sayw: r.name, e: ch.e, label: ch.t, col: r.col, q: r.q2, fb: r.fb }; show(); }; }); }
     if (r.type === 'find') { const fr = add(`<div class="frame btn" data-nosfx style="left:56px;top:${r.h ? 128 : 176}px;width:770px;height:${r.h || 343}px"><i style="background-image:url(${r.pic})"></i></div>`), found = new Set(), asp = 770 / (r.h || 343), rad = r.rad || .3;
       // r.seek: the narrator names one thing at a time ("로지를 찾아보세요!") and only that one counts
       const chips = r.items.map((it, j) => add(`<div class="pick word" style="left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px">${it.t}</div>`));
@@ -310,11 +366,11 @@ function rounds(step, bg, wk) { const idx = W[step][wk]; let i = 0;
     wait(450).then(() => live() && ask()); };
   show(); }
 // the weeks of a category: one card per week, all open; a finished week shows a star
-function weeks(step, bg, pic, open) { screen(bg); back('story'); const c = C5[STEPS.indexOf(step)], n = N[step], w = 272, gap = 40, x0 = (1536 - n * w - (n - 1) * gap) / 2;
+function weeks(step, bg, pic, open, tag) { screen(bg); back('story'); const c = C5[STEPS.indexOf(step)], n = N[step], w = 272, gap = 40, x0 = (1536 - n * w - (n - 1) * gap) / 2;
   add(`${titleHTML()}<div class="ball" style="right:28px;top:16px;width:92px;height:92px;font-size:46px;line-height:80px;background:${c}">${META[step][2]}</div>`);
   const next = Array.from({ length: n }, (_, k) => k).find(k => !P[step + '_w' + k]);
   for (let k = 0; k < n; k++) { const el = add(`<div class="sc btn ${k === next ? 'next' : ''}" style="left:${x0 + k * (w + gap)}px;top:210px;height:420px;--r:${[-2.5, 1.5, -1.5, 2][k % 4]}deg;animation-delay:${k * .35}s">${paper(272, 420)}
-     <div class="pic" style="background-image:url(${pic(k)})"></div>
+     <div class="pic" style="background-image:url(${pic(k)})">${tag && tag(k) ? `<b style="position:absolute;inset:0;display:grid;place-items:center;font:150px Jua;color:#fff;-webkit-text-stroke:14px #1d6b3a;paint-order:stroke fill">${tag(k)}</b>` : ''}</div>
      <div class="ball" style="left:50%;top:-40px;margin-left:-55px;width:110px;height:110px;font:700 70px/98px Fredoka;background:${c}">${k + 1}</div>
      <div class="lab" style="top:250px;font-size:44px;color:${c}">${k + 1}주</div><div class="big" style="top:316px">${P[step + '_w' + k] ? '⭐' : '☆'}</div></div>`);
     el.onclick = () => open(k); }
@@ -345,7 +401,8 @@ function speaking(o) { const { step, list, lang } = o, en = lang === 'en', n = l
       if (blob) { await putClip(`${o.clip}:${i}`, blob); m.firstChild.textContent = '🔈'; await playBlob(blob); if (!live()) return; } else m.firstChild.textContent = '👏';
       sfx.right(); burst(1180, 505); await wait(800); nextLine(); }; };
   show(true); }
-routes.express = () => player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'story', key: 'express', tall: true });   // one video: the book's last activity page
+routes.express = () => W.express ? weeks('express', 'green', k => k ? D.write[W.express[k][0]].wpic : D.express[0].pic, k => k ? rounds('express', 'green', k, D.write) : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', tall: true, after: 'express' }), k => k ? D.write[W.express[k][0]].word : '')   // boss 28 Dec: four weeks. Week 1 = the video, weeks 2-4 = trace important words of the book (D.write)
+  : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'story', key: 'express', tall: true });   // one video: the book's last activity page
 // RECORD: the child chooses Korean and/or English and reads the whole story; a finished language becomes "my book"
 const recordLang = lang => speaking({ step: 'record', bg: 'purple', lang, times: lang === 'en' ? 2 : 1, list: FLAT[lang], pkey: 'rec_' + lang, clip: `${D.id}:rec:${lang}`, back: 'record', end: () => myBook(lang, true) });
 routes.record = () => chooser('purple', 'record', l => recDone(l) ? '⭐' : P['rec_' + l] ? '🌗' : '☆', l => recDone(l) ? myBook(l) : recordLang(l),
