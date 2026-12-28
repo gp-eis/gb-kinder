@@ -26,7 +26,13 @@ const isDone = k => k === 'listen' || k === 'record' ? got(k) > 0 : got(k) >= N[
 const mark = (k, n) => { if ((P[k] || 0) < n) { P[k] = n; save(); } };
 
 // ---------- stage ----------
-function fit() { S.style.transform = `translate(-50%,-50%) scale(${Math.min(innerWidth / 1536, innerHeight / 735)})`; }
+/* SIDEWAYS ON UPRIGHT PHONES (user 28 Dec: like GB Magic Library and the GPFIS site, no "turn your phone" card): when a touch screen is
+   taller than wide the whole stage is drawn turned 90°, so the site opens straight in landscape and the child just turns the phone.
+   frac(e, el) = where a finger is inside el, as [x, y] fractions of el's own box, turned or not (idea of ../gpfis-site/kit/turn.js). */
+let UP = false;
+const frac = (e, el) => { const r = el.getBoundingClientRect(); return UP ? [(e.clientY - r.top) / r.height, (r.right - e.clientX) / r.width] : [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+function fit() { UP = innerHeight > innerWidth && matchMedia('(pointer: coarse)').matches; document.documentElement.classList.toggle('turned', UP);
+  S.style.transform = UP ? `translate(-50%,-50%) rotate(90deg) scale(${Math.min(innerHeight / 1536, innerWidth / 735)})` : `translate(-50%,-50%) scale(${Math.min(innerWidth / 1536, innerHeight / 735)})`; }
 addEventListener('resize', fit); fit();
 let gen = 0;                                   // changes on every screen change: running lines stop
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -175,12 +181,13 @@ function head(step, i, small, n = N[step], jump, fin) { const c = C5[STEPS.index
   add(`<div class="ball" style="right:28px;top:16px;width:92px;height:92px;font-size:46px;line-height:80px;background:${c}">${META[step][2]}</div>`); return c; }
 // question text: a line breaks between sentences first, and a number stays with its counter (네 개, never 네 / 개)
 function tidy(t) { return t.replace(/(한|두|세|네|다섯|여섯|몇|모두) (개|명|번|가지|마리)/g, '$1&nbsp;$2').split(/(?<=[.!?]) +/).map(x => '<span style="display:inline-block">' + x + '</span>').join(' '); }
-function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = new Set(); let i = 0, ov = null;   // ov = a round made on the spot (the chosen gift's letter to write)
+function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = new Set(); let i = 0, ov = null; const gdone = {};   // ov = a round made on the spot (the chosen gift's letter to write); gdone[i] = which gifts of round i are written
     // fin = the numbers really finished (a skipped number keeps its number, no star)
   const show = () => { const g = screen(bg), r = ov || list[idx[i]]; ov = null; head(step, i, false, idx.length, j => { i = j; show(); }, fin); S.querySelector('.ibtn').dataset.go = step; let busy = true;
     const live = () => g === gen;
     const ask = async () => { busy = true; spk.classList.add('on'); await say(r.q); if (r.type === 'say' && live()) { await wait(300); await say(r.text); } spk.classList.remove('on'); busy = false; if (live() && after) after(); }; let after = null;
     const win = async (x, y) => { busy = true; sfx.right(); burst(x, y); await wait(350); if (!live()) return; await say(r.fb); if (!live()) return; await wait(400); if (!live()) return;
+      if (r.gift !== undefined) { (gdone[i] = gdone[i] || new Set()).add(r.gift); if (gdone[i].size < r.of) return show(); }   // boss 28 Dec: write the first letter for EVERY gift, then go on
       fin.add(i); i + 1 < idx.length ? (i++, show()) : (mark(step + '_w' + wk, 1), party(() => go(step))); };
     const wide = r.type === 'order', qx = wide ? 318 : 880, qw = wide ? 900 : 600, shown = r.type === 'say' ? r.text : r.q, qh = wide ? 150 : (shown.length > 24 ? 232 : 190);
     if (r.pic && !wide && r.type !== 'find' && r.type !== 'draw' && r.type !== 'match') add(`<div class="frame" style="${r.tall ? 'left:190px;top:112px;width:500px;height:605px' : 'left:56px;top:128px;width:770px;height:466px'}"><i style="background-image:url(${r.pic})"></i></div>`);
@@ -203,7 +210,7 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
       const chips = r.pairs.map((p, j) => add(`<div class="pick word" style="left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px">${p.t}</div>`));
       const near = (pt, fx, fy, rad) => Math.hypot((fx - pt[0]) * .826, fy - pt[1]) < rad, veil = j => fr.querySelectorAll('.veil').forEach(v => v.classList.toggle('on', +v.dataset.j === j));
       const ring = pt => add(`<b class="ring pop" style="left:${pt[0] * 100}%;top:${pt[1] * 100}%;border-color:#2fb85a"></b>`, fr);
-      fr.onclick = async e => { if (busy) return; const bx = fr.getBoundingClientRect(), fx = (e.clientX - bx.left) / bx.width, fy = (e.clientY - bx.top) / bx.height;
+      fr.onclick = async e => { if (busy) return; const bx = fr.getBoundingClientRect(), [fx, fy] = frac(e, fr);
         const from = r.pairs.findIndex((p, j) => !done.has(j) && near(p.from, fx, fy, .11)), to = r.pairs.findIndex(p => near(p.to, fx, fy, .12));
         if (from >= 0) { sel = from; veil(sel); selR.style.cssText = `left:${r.pairs[sel].from[0] * 100}%;top:${r.pairs[sel].from[1] * 100}%;border-color:#ffd21f`; anim(selR, 'pop'); sfx.tap(); busy = true; await say(r.hint); if (live()) busy = false; return; }
         if (to < 0) return;
@@ -222,7 +229,11 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
       const cx = tf.firstChild.getContext('2d'), hear = add('<div class="ibtn btn" data-nosfx style="left:1428px;top:124px">🔊</div>'); hear.onclick = () => { if (!busy) ask(); };
       if (WT) { const cw = WT.length * (WSZ + WGAP) + 60, card = document.createElement('div'); card.style.cssText = `position:absolute;left:${wx0 - WGAP / 2 - 30}px;top:150px;width:${cw}px;height:410px;background:#fffaf0;border:8px solid #fff;border-radius:44px;box-shadow:0 10px 0 #0002`; tf.insertBefore(card, tf.firstChild);
         const em = document.createElement('div'); em.textContent = r.e || '✏️'; em.style.cssText = `position:absolute;left:${wx0 - WGAP / 2 - 250}px;top:250px;width:200px;text-align:center;font-size:150px;line-height:1.2;animation:bob 1.2s infinite alternate;pointer-events:none`; tf.insertBefore(em, tf.firstChild);
-        if (r.label) { const lb = document.createElement('div'); lb.textContent = r.label; lb.style.cssText = `position:absolute;left:${wx0 - WGAP / 2 - 300}px;top:440px;width:300px;text-align:center;font:64px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill;pointer-events:none`; tf.insertBefore(lb, tf.firstChild); } }
+        /* boss 28 Dec: when the voice repeats "디귿, 다람쥐!" the ㄷ inside the word lights up in the letter's colour. The first syllable is drawn twice:
+           the coloured copy on top is cut down to the part where its first letter sits (HL = top, right, bottom, left to cut away, in %). */
+        const HL = { 개: [0, 50, 0, 0], 고: [0, 0, 51, 0], 기: [0, 42, 0, 0], 나: [0, 46, 0, 0], 너: [0, 48, 0, 0], 도: [0, 0, 51, 0], 돼: [0, 40, 50, 0], 다: [0, 46, 0, 0], 당: [0, 46, 42, 0] };
+        if (r.label) { const lb = document.createElement('div'), c0 = r.label[0], cut = HL[c0]; lb.textContent = r.label;
+          if (cut) lb.innerHTML = `<span class="hl1" style="position:relative;display:inline-block">${c0}<i style="position:absolute;left:0;top:0;font-style:normal;color:${r.col === '#2a9d4a' ? '#f07800' : r.col};-webkit-text-stroke:0 transparent;clip-path:inset(${cut.map(v => v + '%').join(' ')});opacity:0;transition:opacity .3s">${c0}</i></span>${r.label.slice(1)}`; lb.style.cssText = `position:absolute;left:${wx0 - WGAP / 2 - 300}px;top:440px;width:300px;text-align:center;font:64px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill;pointer-events:none`; tf.insertBefore(lb, tf.firstChild); } }
       const stars = add('<div style="position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:10px;background:#fff8e6;border-radius:40px;padding:8px 22px;box-shadow:0 6px 0 #d99a2b;font-size:36px"></div>');
       const hand = add('<div style="position:absolute;font-size:70px;pointer-events:none;transform:translate(-18px,-6px);filter:drop-shadow(0 4px 4px #0006);animation:bob .6s infinite alternate">👆</div>');
       let dots = [], P = null, k = 1, last = null;
@@ -241,10 +252,10 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
         if (WT) for (const d of dots) if (!d.on && d.li !== c) { cx.fillStyle = '#cfc6b4'; cx.beginPath(); cx.arc(d.x, d.y, 7, 0, 7); cx.fill(); }   // letters still waiting: grey dots
         for (const d of dots) { if (d.on) { cx.fillStyle = P.col; cx.beginPath(); cx.arc(d.x, d.y, 8.5, 0, 7); cx.fill(); } else if (d.li === c) { cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(d.x, d.y, 9 * pu, 0, 7); cx.fill(); cx.fillStyle = '#ffc21a'; cx.beginPath(); cx.arc(d.x, d.y, 6 * pu, 0, 7); cx.fill(); } }
         raf = requestAnimationFrame(paint); };
-      const touch = async e => { if (lock) return; const bx = S.getBoundingClientRect(), z = bx.width / 1536, x = (e.clientX - bx.left) / z, y = (e.clientY - bx.top) / z; let hit = false; const from = last || { x, y }, n = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / 20)); last = { x, y };
+      const touch = async e => { if (lock) return; const [tx0, ty0] = frac(e, S), x = tx0 * 1536, y = ty0 * 735; let hit = false; const from = last || { x, y }, n = Math.max(1, Math.ceil(Math.hypot(x - from.x, y - from.y) / 20)); last = { x, y };
         for (let q = 1; q <= n; q++) { const px = from.x + (x - from.x) * q / n, py = from.y + (y - from.y) * q / n; for (const d of dots) if (!d.on && Math.hypot(d.x - px, d.y - py) < REACH) { d.on = true; hit = true; } } if (!hit) return;
         P.letters.forEach((_, i) => { if (done(i)) { dots.forEach(d => { if (d.li === i) d.on = true; }); const st = stars.children[i]; if (st.style.opacity !== '1') { st.style.opacity = 1; st.style.filter = 'none'; st.style.transform = 'scale(1.15)'; const a = dots.filter(d => d.li === i); sfx.tap(); burst(a.reduce((n, d) => n + d.x, 0) / a.length, a.reduce((n, d) => n + d.y, 0) / a.length); } } });
-        if (cur() >= 0) return; lock = true; down = false; sfx.right(); await wait(500); if (!live()) return; window.speechSynthesis && speechSynthesis.cancel(); stopVoice(); await say(P.say); if (!live()) return; await wait(500); if (!live()) return;
+        if (cur() >= 0) return; lock = true; down = false; sfx.right(); await wait(500); if (!live()) return; window.speechSynthesis && speechSynthesis.cancel(); stopVoice(); { const hi = tf.querySelector('.hl1 i'); if (hi) { hi.style.opacity = 1; anim(hi.parentNode, 'hop'); } } await say(P.say); if (!live()) return; await wait(500); if (!live()) return;
         if (++pi < r.parts.length) { open(); lock = false; } else { cancelAnimationFrame(raf); win(768, 360); } };
       let down = false; tf.onpointerdown = e => { down = true; last = null; hand.style.display = 'none'; tf.setPointerCapture && tf.setPointerCapture(e.pointerId); touch(e); }; tf.onpointermove = e => { if (down) touch(e); }; tf.onpointerup = tf.onpointercancel = () => { down = false; };
       open(); raf = requestAnimationFrame(paint); }
@@ -272,7 +283,7 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
       tiles.forEach((ch, j) => { const t = add(`<div class="btn" data-nosfx style="position:absolute;left:${spots[j][0]}px;top:${spots[j][1]}px;width:150px;height:150px;border-radius:38px;background:#fffaf0;border:8px solid #fff;box-shadow:0 10px 0 #0003;font:112px/142px Jua;text-align:center;color:${cols[j]};animation:bob ${1.1 + j * .13}s infinite alternate;--r:${j % 2 ? 4 : -4}deg;transition:left .9s,top .9s,transform .9s,opacity .9s">${ch}</div>`);
         /* DRAG AND DROP (user 28 Dec: more fun than tapping): pick a letter up, carry it, let go over the box.
            Right letter -> it drops in; wrong letter -> it jumps back out; let go anywhere else -> it floats home. */
-        const home = spots[j], pos = e => { const bx = S.getBoundingClientRect(), z = bx.width / 1536; return [(e.clientX - bx.left) / z, (e.clientY - bx.top) / z]; }; let grab = null;
+        const home = spots[j], pos = e => { const [px0, py0] = frac(e, S); return [px0 * 1536, py0 * 735]; }; let grab = null;
         const back2 = () => { t.style.transition = 'left .45s,top .45s,transform .3s'; t.style.left = home[0] + 'px'; t.style.top = home[1] + 'px'; t.style.transform = ''; t.style.zIndex = ''; setTimeout(() => { if (live() && !t.dataset.in && !grab) t.style.animation = `bob ${1.1 + j * .13}s infinite alternate`; }, 480); };
         t.style.touchAction = 'none'; t.style.cursor = 'grab';
         t.onpointerdown = e => { if (busy || t.dataset.in) return; const [x, y] = pos(e); grab = [x - t.offsetLeft, y - t.offsetTop]; hand.style.display = 'none'; sfx.tap(); t.setPointerCapture && t.setPointerCapture(e.pointerId); t.style.animation = 'none'; t.style.transition = 'transform .15s'; t.style.transform = 'scale(1.18) rotate(-4deg)'; t.style.zIndex = 5; };
@@ -285,14 +296,16 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
           if (got === 3) { busy = true; await wait(900); if (live()) win(750, 500); } }; });
       /* a hand shows the way once: from a right letter to the box */
       const hand = add('<div style="position:absolute;left:1070px;top:390px;font-size:70px;pointer-events:none;filter:drop-shadow(0 4px 4px #0006);transition:left 1.1s ease-in-out,top 1.1s ease-in-out;z-index:6">👆</div>'); let hi = 0; const wave = setInterval(() => { if (!live() || hand.style.display === 'none') return clearInterval(wave); hi ^= 1; hand.style.left = (hi ? 740 : 1070) + 'px'; hand.style.top = (hi ? 520 : 390) + 'px'; }, 1300); }
-    /* 기억에 남는 선물: every choice starts with this week's letter, so any one is right; the child then WRITES that letter (ov = a trace round) */
-    if (r.type === 'gift') { r.choices.forEach((ch, j) => { const b = add(`<div class="pick btn" data-nosfx style="left:${880 + j * 206}px;top:${top}px;width:188px;height:196px">${ch.img ? `<img src="${ch.img}">` : `<span>${ch.e}</span>`}${ch.t}</div>`);
+    /* gifts: every choice starts with this week's letter. The child taps a gift, hears its word and WRITES its first letter (ov = a trace round),
+       then comes back here for the next gift; the round is done when all the gifts are written (boss 28 Dec: learn the word and practice writing). */
+    if (r.type === 'gift') { r.choices.forEach((ch, j) => { const b = add(`<div class="pick btn" data-nosfx style="left:${880 + j * 206}px;top:${top}px;width:188px;height:196px">${ch.img ? `<img src="${ch.img}">` : `<span>${ch.e}</span>`}${ch.t}</div>`); const was = gdone[i] && gdone[i].has(j); if (was) { b.classList.add('ok'); b.insertAdjacentHTML('beforeend', '<i style="position:absolute;right:6px;top:4px;font-style:normal;font-size:40px">✅</i>'); }
         b.onclick = async () => { if (busy) return; busy = true; b.classList.add('ok'); anim(b, 'hop'); sfx.tap(); await say(ch.t); if (!live()) return; await wait(250); if (!live()) return;
-          ov = { type: 'trace', word: r.letter, sayw: r.name, e: ch.e, label: ch.t, col: r.col, q: r.q2, fb: r.fb }; show(); }; }); }
+          const left = r.choices.length - (gdone[i] ? gdone[i].size : 0) - (was ? 0 : 1), tr = list.find(x => x.type === 'trace' && x.word === r.letter);
+          ov = { type: 'trace', word: r.letter, sayw: ch.r || ch.s || r.name, e: ch.e, label: ch.t, col: r.col, q: ch.s || r.q2,   /* boss 28 Dec: the voice says "개구리의 기역!" for each gift, "참 잘했어요!" after the third */ fb: left > 0 && tr ? tr.fb : r.fb, gift: j, of: r.choices.length }; show(); }; }); }
     if (r.type === 'find') { const fr = add(`<div class="frame btn" data-nosfx style="left:56px;top:${r.h ? 128 : 176}px;width:770px;height:${r.h || 343}px"><i style="background-image:url(${r.pic})"></i></div>`), found = new Set(), asp = 770 / (r.h || 343), rad = r.rad || .3;
       // r.seek: the narrator names one thing at a time ("로지를 찾아보세요!") and only that one counts
       const chips = r.items.map((it, j) => add(`<div class="pick word" style="left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px">${it.t}</div>`));
-      fr.onclick = async e => { if (busy) return; const bx = fr.getBoundingClientRect(), fx = (e.clientX - bx.left) / bx.width, fy = (e.clientY - bx.top) / bx.height;
+      fr.onclick = async e => { if (busy) return; const bx = fr.getBoundingClientRect(), [fx, fy] = frac(e, fr);
         const j = r.items.findIndex((it, j) => !found.has(j) && (!r.seek || j === found.size) && Math.hypot((fx - it.x) * asp, fy - it.y) < rad);
         if (j < 0) { sfx.wrong(); anim(fr, 'wob'); if (r.seek) { busy = true; await say(D.say.again); if (live()) busy = false; } return; }
         found.add(j); const it = r.items[j]; add(`<b class="ring pop" style="left:${it.x * 100}%;top:${it.y * 100}%;${r.ring ? `width:${r.ring}px;height:${r.ring}px;margin:${-r.ring / 2}px 0 0 ${-r.ring / 2}px` : ''}"></b>`, fr); chips[r.count ? found.size - 1 : j].classList.add('ok'); sfx.tap(); burst(56 + it.x * 770, (r.h ? 128 : 176) + it.y * (r.h || 343)); busy = true; await say(r.count ? ['하나', '둘', '셋', '넷', '다섯', '여섯'][found.size - 1] : it.say || it.t); if (!live()) return;   // r.count: any order, counted aloud
@@ -308,7 +321,7 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
       const ok = add(`<div class="mic btn wait" data-nosfx style="left:1340px;top:${top + 176}px;width:136px;height:136px;font-size:72px;background:radial-gradient(circle at 35% 30%,#fff,#d9ffd9);box-shadow:0 10px 0 #2a8c4d,0 16px 16px #0003">✅</div>`);
       const used = n => { marks = n; ok.classList.toggle('wait', !n); ok.classList.toggle('go', !!n); };
       const keep = () => { undo.push([cx.getImageData(0, 0, CW, CH), marks]); if (undo.length > 12) undo.shift(); };
-      const pt = e => { const bx = cv.getBoundingClientRect(); return [(e.clientX - bx.left) * CW / bx.width, (e.clientY - bx.top) * CH / bx.height]; };
+      const pt = e => { const [px0, py0] = frac(e, cv); return [px0 * CW, py0 * CH]; };
       const rgb = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
       const noise = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
       const seg = (c, a, b) => { c.lineWidth = size * (tool === 'pencil' ? .6 : 1); c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0] + .1, b[1] + .1); c.stroke(); };
