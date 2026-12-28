@@ -156,13 +156,19 @@ function chooser(bg, step, state, pick, extra) { screen(bg); back('story'); cons
 routes.listen = () => W.listen ? weeks('listen', 'red', k => STORY.ko[W.listen[k][0]].pic, k => player({ file: `video/${D.id}-listen-w${k + 1}.mp4`, pages: W.listen[k].map(i => ({ ...STORY.ko[i], lang: 'ko' })), lang: 'ko', back: 'listen',
   /* boss 28 Dec: every Listen week is heard in Korean and then in English. English = video/<id>-listen-w<k>-en.mp4 when it exists, else the English pages read aloud */
   then: () => player({ file: `video/${D.id}-listen-w${k + 1}-en.mp4`, pages: W.listen[k].map(i => ({ ...STORY.en[i], lang: 'en' })), lang: 'en', back: 'listen', key: 'listen_w' + k, after: 'listen' }) })) : player({ file: `video/${D.id}-listen.mp4`, pages: [...STORY.ko.map(p => ({ ...p, lang: 'ko' })), ...STORY.en.map(p => ({ ...p, lang: 'en' }))], lang: 'ko', back: 'story', key: 'listen' });
-async function player({ file, pages, lang, back: backTo, key, tall, seg, after = 'story', then }) { const g = screen('dark'); add(`<div class="ibtn btn" data-go="${backTo}" data-down style="left:28px;top:22px">⬅️</div>`);
+async function player({ file, pages, lang, back: backTo, key, tall, seg, after = 'story', then, chapters, start }) { const g = screen('dark'); add(`<div class="ibtn btn" data-go="${backTo}" data-down style="left:28px;top:22px">⬅️</div>`);
   let hasVideo = false; try { hasVideo = (await fetch(file, { method: 'HEAD' })).ok; } catch (e) {} if (g !== gen) return;
   let fin = false; const finish = () => { if (fin || g !== gen) return; fin = true; if (then) return then(); mark(key, 1); party(() => go(after)); };
   // a video before an activity can be skipped (user 24 Dec: they may open the week again after having watched it already)
   const skip = () => { if (!then) return; const b = add(`<div class="ibtn btn skip" style="right:28px;top:22px">⏭️</div>`); b.onclick = () => { const v = S.querySelector('video'); if (v) v.pause(); try { speechSynthesis.cancel(); } catch (e) {} finish(); }; };
   if (hasVideo) { let src = file; { try { src = URL.createObjectURL(await (await fetch(file)).blob()); } catch (e) {} if (g !== gen) return; }   // always load the whole file first: a server that cannot seek (the simple local one) otherwise shows a blank video   // a part needs seeking: load the whole file first (the simple local server cannot seek)
     const v = add(`<video class="full" src="${src}" controls autoplay playsinline></video>`); S.appendChild(S.querySelector('.ibtn')); skip(); v.onended = finish;
+    /* user 29 Dec: a video with parts (explanation, actions, song) gets PART BUTTONS down the left edge to jump to a part. chapters = [{ n: label,
+       t: seconds in THIS file }  or  { n, go: function that opens the part in another file }]; the part being played is lit. start = where to begin. */
+    if (chapters) { const cc = ['#ff5a5a', '#ffb703', '#4c9bff', '#3cc46b'], bs = chapters.map((c, j) => { const b = add(`<div class="btn chap" style="position:absolute;left:6px;top:${150 + j * 132}px;width:100px;height:112px;border-radius:30px;background:${cc[j % 4]};border:6px solid #fff;box-shadow:0 8px 0 #0004;color:#fff;font:26px/1.1 Jua;text-align:center;word-break:keep-all;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:.6;transition:.2s"><i style="font:44px Jua;font-style:normal">${j + 1}</i>${c.n}</div>`);
+        b.onclick = () => { if (c.go) { v.pause(); c.go(); } else { v.currentTime = c.t; v.play(); } }; return b; });
+      const lit = () => { let cur = -1; chapters.forEach((c, j) => { if (c.t !== undefined && v.currentTime >= c.t - .2) cur = j; }); bs.forEach((b, j) => { b.style.opacity = j === cur ? 1 : .6; b.style.transform = j === cur ? 'scale(1.08)' : ''; }); }; v.addEventListener('timeupdate', lit); lit();
+      if (start) { const sk = () => { v.currentTime = start; }; v.readyState ? sk() : v.addEventListener('loadedmetadata', sk, { once: true }); } }
     if (seg) { let tl = null; try { tl = await (await fetch(file.replace(/\.mp4$/, '.json'))).json(); } catch (e) {} if (g !== gen || !tl) return;
       const sc = seg.map(n => tl.scenes.find(x => x.scene === n)).filter(Boolean), a = sc[0].start, b = sc[sc.length - 1].start + sc[sc.length - 1].length - .3; let over = false;
       const seek = () => { v.currentTime = a; }; v.readyState ? seek() : v.addEventListener('loadedmetadata', seek, { once: true });
@@ -197,7 +203,7 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
       if (r.gift !== undefined) { (gdone[i] = gdone[i] || new Set()).add(r.gift); if (gdone[i].size < r.of) return show(); }   // boss 28 Dec: write the first letter for EVERY gift, then go on
       fin.add(i); i + 1 < idx.length ? (i++, show()) : (mark(step + '_w' + wk, 1), party(() => go(step))); };
     const wide = r.type === 'order', qx = wide ? 318 : 880, qw = wide ? 900 : 600, shown = r.type === 'say' ? r.text : r.q, qh = wide ? 150 : (shown.length > 24 ? 232 : 190);
-    if (r.pic && !wide && r.type !== 'find' && r.type !== 'draw' && r.type !== 'match' && r.type !== 'link' && r.type !== 'spot') add(`<div class="frame" style="${r.tall ? 'left:190px;top:112px;width:500px;height:605px' : 'left:56px;top:128px;width:770px;height:466px'}"><i style="background-image:url(${r.pic})"></i></div>`);
+    if (r.pic && !wide && r.type !== 'gift' && r.type !== 'find' && r.type !== 'draw' && r.type !== 'match' && r.type !== 'link' && r.type !== 'spot') add(`<div class="frame" style="${r.tall ? 'left:190px;top:112px;width:500px;height:605px' : 'left:56px;top:128px;width:770px;height:466px'}"><i style="background-image:url(${r.pic})"></i></div>`);
     const qc = add(`<div class="qcard" style="left:${qx}px;top:${wide ? 150 : 176}px;width:${qw}px;height:${qh}px">${paper(qw, qh)}<div class="spk btn" data-nosfx>🔊</div><div class="q" style="${wide ? 'top:64px' : ''}">${tidy(shown)}</div></div>`), spk = qc.querySelector('.spk');
     spk.onclick = () => { if (!busy) { busy = true; ask(); } };
     const top = 176 + qh + 34;
@@ -335,7 +341,8 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
       const pt = e => { const [fx, fy] = frac(e, S); return [fx * 1536, fy * 735]; };
       tf.onpointerdown = e => { if (lock) return; try { tf.setPointerCapture(e.pointerId); } catch (_) {} const p = pt(e); cs = { pts: [p] }; ink.push(cs.pts); apply(cs, p[0], p[1]); marks(); };
       tf.onpointermove = e => { if (!cs || lock) return; const p = pt(e), l = cs.pts[cs.pts.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 3) return; cs.pts.push(p); apply(cs, p[0], p[1]); marks(); };
-      tf.onpointerup = tf.onpointercancel = () => { cs = null; };
+      tf.onpointerup = tf.onpointercancel = () => { cs = null;   // user 29 Dec: the check button was not noticed -> a fully written letter finishes by itself a moment after the finger lifts
+        if (!lock && ink.length && cur() < 0) setTimeout(() => { if (live() && !lock && !cs && cur() < 0) ok.onclick(); }, 1100); };
       open(); marks(true); raf = requestAnimationFrame(paint); }
     /* EXPRESS weeks 2-4 (boss 28 Dec): the story's present box. Letters bob around it; only this week's letter may go in
        (r.letter, r.others). A right tap flies into the box, a wrong one wobbles and stays out. */
@@ -351,7 +358,11 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
             c.style.opacity = 0; P.manito = f.id; save(); face(f, 448 + j * 320, 420, 300); add(`<div class="pop" style="position:absolute;left:${298 + j * 320}px;top:590px;width:300px;text-align:center;font:70px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill">${f.n}</div>`); r.fb = f.fb; await wait(300); if (live()) win(448 + j * 320, 420); }; return c; }); }
       else { const f = pal(), box = add('<img class="btn" data-nosfx src="art/cut-box.png" style="position:absolute;left:598px;top:300px;width:340px;height:389px;filter:drop-shadow(0 12px 0 #0003);animation:bob 1s infinite alternate">');
         box.onclick = async () => { if (busy) return; busy = true; sfx.tap(); box.style.animation = 'none'; anim(box, 'hop'); await wait(450); if (!live()) return; box.style.transition = 'transform .5s,opacity .5s'; box.style.transform = 'translateY(140px) scale(.6)'; box.style.opacity = .0;
-          face(f, 768, 400, 330); add(`<div class="pop" style="position:absolute;left:468px;top:585px;width:600px;text-align:center;font:70px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill">${f.n}</div>`); sfx.right(); burst(768, 400); await wait(500); if (!live()) return; await say(r.say1); if (!live()) return; await wait(300); if (live()) win(768, 400); }; } }
+          face(f, 768, 400, 330);
+          /* user 29 Dec: when the Manito is shown, the six gifts the child chose and wrote in weeks 2 and 3 stand around the friend */
+          { const gs = list.filter(q => q.type === 'gift').flatMap(q => q.choices), sp = [[360, 250], [280, 410], [370, 570], [1176, 250], [1256, 410], [1166, 570]];
+            gs.slice(0, 6).forEach((ch, n) => add(`<div class="gem pop" style="position:absolute;left:${sp[n][0] - 75}px;top:${sp[n][1] - 75}px;width:150px;height:150px;display:flex;align-items:center;justify-content:center;font-size:110px;animation-delay:${.25 + n * .18}s;animation-fill-mode:both;filter:drop-shadow(0 8px 0 #0003)">${ch.e}</div>`)); }
+          add(`<div class="pop" style="position:absolute;left:468px;top:585px;width:600px;text-align:center;font:70px Jua;color:#fff;-webkit-text-stroke:10px #1d6b3a;paint-order:stroke fill">${f.n}</div>`); sfx.right(); burst(768, 400); await wait(500); if (!live()) return; await say(r.say1); if (!live()) return; await wait(300); if (live()) win(768, 400); }; } }
     /* LEVEL C number 1 = 문장 부호 (boss 29 Dec). 'mark' round: the story's bear lost the marks of its sentences. A sentence stands on a card with a
        dashed hole where the mark belongs; the child drags the right mark tile onto the sentence. Right -> the mark drops into every hole and the
        voice reads the whole sentence; wrong -> it jumps back. r.items = [{ hole: 'text with _ for each hole', m: the mark, say: the whole sentence }];
@@ -403,7 +414,18 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
       const hand = add('<div style="position:absolute;left:1070px;top:390px;font-size:70px;pointer-events:none;filter:drop-shadow(0 4px 4px #0006);transition:left 1.1s ease-in-out,top 1.1s ease-in-out;z-index:6">👆</div>'); let hi = 0; const wave = setInterval(() => { if (!live() || hand.style.display === 'none') return clearInterval(wave); hi ^= 1; hand.style.left = (hi ? 740 : 1070) + 'px'; hand.style.top = (hi ? 520 : 390) + 'px'; }, 1300); }
     /* gifts: every choice starts with this week's letter. The child taps a gift, hears its word and WRITES its first letter (ov = a trace round),
        then comes back here for the next gift; the round is done when all the gifts are written (boss 28 Dec: learn the word and practice writing). */
-    if (r.type === 'gift') { r.choices.forEach((ch, j) => { const b = add(`<div class="pick btn" data-nosfx style="left:${880 + j * 206}px;top:${top}px;width:188px;height:196px">${ch.img ? `<img src="${ch.img}">` : `<span>${ch.e}</span>`}${ch.t}</div>`); const was = gdone[i] && gdone[i].has(j); if (was) { b.classList.add('ok'); b.insertAdjacentHTML('beforeend', '<i style="position:absolute;right:6px;top:4px;font-style:normal;font-size:40px">✅</i>'); }
+    /* boss 29 Dec: beside a Manito question the left side shows a SCENE of the question (the story's own characters), not a story page:
+       the child's secret friend, the gift box and a thought cloud; every gift already written sits by the box. Built from the book cut-outs. */
+    if (r.type === 'gift') { const f = pal(), got = [...(gdone[i] || [])];
+      add(`<div class="frame" style="left:56px;top:128px;width:770px;height:466px;background:radial-gradient(circle at 50% 38%,#fff6c9,#ffd76a)"><i style="background:none">
+        <b style="position:absolute;left:0;right:0;bottom:0;height:120px;background:#f6a93b;border-radius:50% 50% 0 0/40px 40px 0 0"></b>
+        <img src="${f.pic}" style="position:absolute;left:70px;bottom:44px;height:330px;width:300px;object-fit:contain;object-position:bottom;animation:bob 1.6s infinite alternate">
+        <img src="art/cut-box.png" style="position:absolute;right:90px;bottom:50px;height:250px;width:270px;object-fit:contain;object-position:bottom">
+        <b style="position:absolute;right:150px;top:26px;width:150px;height:120px;border-radius:50%;background:#fff;box-shadow:0 6px 0 #0002;display:grid;place-items:center;font:400 84px Jua;color:${r.col};animation:bob 1.1s infinite alternate">${got.length < r.choices.length ? '?' : '♥'}</b>
+        <b style="position:absolute;right:232px;top:150px;width:26px;height:26px;border-radius:50%;background:#fff"></b>
+        ${got.map((j, n) => `<span class="gem" style="position:absolute;left:${330 + n * 96}px;bottom:26px;width:92px;height:92px;display:flex;align-items:center;justify-content:center;font-size:70px">${r.choices[j].e}</span>`).join('')}
+      </i></div>`);
+      r.choices.forEach((ch, j) => { const b = add(`<div class="pick btn" data-nosfx style="left:${880 + j * 206}px;top:${top}px;width:188px;height:196px">${ch.img ? `<img src="${ch.img}">` : `<span>${ch.e}</span>`}${ch.t}</div>`); const was = gdone[i] && gdone[i].has(j); if (was) { b.classList.add('ok'); b.insertAdjacentHTML('beforeend', '<i style="position:absolute;right:6px;top:4px;font-style:normal;font-size:40px">✅</i>'); }
         b.onclick = async () => { if (busy) return; busy = true; b.classList.add('ok'); anim(b, 'hop'); sfx.tap(); await say(ch.t); if (!live()) return; await wait(250); if (!live()) return;
           const left = r.choices.length - (gdone[i] ? gdone[i].size : 0) - (was ? 0 : 1), tr = list.find(x => x.type === 'trace' && x.word === r.letter);
           ov = { type: 'trace', word: r.letter, sayw: ch.r || ch.s || r.name, e: ch.e, label: ch.t, col: r.col, q: ch.s || r.q2,   /* boss 28 Dec: the voice says "개구리의 기역!" for each gift, "참 잘했어요!" after the third */ fb: left > 0 && tr ? tr.fb : r.fb, gift: j, of: r.choices.length }; show(); }; }); }
@@ -522,12 +544,17 @@ function speaking(o) { const { step, list, lang } = o, en = lang === 'en', n = l
 /* user 29 Dec: weeks 2 and 3 open with a given letter video (ㅏ, ㅓ); week 4 will get one for both letters from a coworker. A week plays
    video/<id>-express-w<k>.mp4 first when that file exists (skip button), then its activities. */
 async function letterVideo(k) { const f = `video/${D.id}-express-w${k}.mp4`, g = gen, act = () => rounds('express', 'green', k, D.write); let ok = false; try { ok = (await fetch(f, { method: 'HEAD' })).ok; } catch (e) {} if (g !== gen) return;
-  ok ? player({ file: f, lang: 'ko', back: 'express', then: act }) : act(); }
-const SONG = { a1: 1 };   // stories whose Express week 1 has a second video (actions + song)
-routes.express = () => W.express ? weeks('express', 'green', k => k ? D.write[W.express[k][0]].wpic : D.express[0].pic, k => k ? letterVideo(k) : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', tall: D.id === 'a1', after: 'express',
-  /* user 28 Dec night: after the Manito video comes the 유희 동작 + song video (video/<id>-express-song.mp4, given: it teaches the six actions, then the song).
-     Only when that file exists; a skip button on the first video jumps to it; the week's star comes after the song. */
-  then: SONG[D.id] ? () => player({ file: `video/${D.id}-express-song.mp4`, pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', tall: true, after: 'express' }) : null }), k => k ? D.write[W.express[k][0]].word : '')   // boss 28 Dec: four weeks. Week 1 = the video, weeks 2-4 = trace important words of the book (D.write)
+  ok ? player({ file: f, lang: 'ko', back: 'express', then: act, chapters: (LPARTS[D.id] || {})[k] }) : act(); }
+const SONG = { a1: 55 };   // stories whose Express week 1 has a second video (actions + song); the number = the second the song part starts
+/* Express week 1: the Manito explanation video, then (user 28 Dec night) the 유희 동작 + song video (video/<id>-express-song.mp4, given). The week's star
+   comes after the song. Parts: 1 설명 (first file), 2 동작, 3 노래 (second file). */
+function week1(part, at) { const f1 = `video/${D.id}-express.mp4`, f2 = `video/${D.id}-express-song.mp4`, s = SONG[D.id], base = { pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', after: 'express' };
+  if (!s) return player({ ...base, file: f1, tall: D.id === 'a1' });
+  part ? player({ ...base, file: f2, tall: true, start: at, chapters: [{ n: '설명', go: () => week1(0) }, { n: '동작', t: 0 }, { n: '노래', t: s }] })
+       : player({ ...base, file: f1, tall: true, then: () => week1(1), chapters: [{ n: '설명', t: 0 }, { n: '동작', go: () => week1(1) }, { n: '노래', go: () => week1(1, s) }] }); }
+const LPARTS = { a1: { 1: [{ n: '낱말', t: 0 }, { n: '쓰기', t: 15 }, { n: '한 번 더', t: 29 }], 2: [{ n: '낱말', t: 0 }, { n: '쓰기', t: 23 }, { n: '한 번 더', t: 31 }] } };   // parts of the given letter videos (seconds, read from frame sheets)   // stories whose Express week 1 has a second video (actions + song)
+routes.express = () => W.express ? weeks('express', 'green', k => k ? D.write[W.express[k][0]].wpic : D.express[0].pic, k => k ? letterVideo(k) : week1(0),
+ k => k ? D.write[W.express[k][0]].word : '')   // boss 28 Dec: four weeks. Week 1 = the video, weeks 2-4 = trace important words of the book (D.write)
   : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'story', key: 'express', tall: true });   // one video: the book's last activity page
 // RECORD: the child chooses Korean and/or English and reads the whole story; a finished language becomes "my book"
 const recordLang = lang => speaking({ step: 'record', bg: 'purple', lang, times: lang === 'en' ? 2 : 1, list: FLAT[lang], pkey: 'rec_' + lang, clip: `${D.id}:rec:${lang}`, back: 'record', end: () => myBook(lang, true) });
