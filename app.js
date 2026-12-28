@@ -9,7 +9,7 @@ let D, STORY, FLAT, N, W, KEY, P = {};
 function use(id) { D = ALL.find(s => s.id === id) || ALL[0]; D.say = SAY;
   STORY = { ko: D.listen, en: D.record.reduce((a, r) => { const p = a[a.length - 1]; p && p.pic === r.pic ? p.lines.push(r.text) : a.push({ pic: r.pic, lines: [r.text] }); return a; }, []) };
   FLAT = { ko: D.listen.flatMap(p => p.lines.map(t => ({ pic: p.pic, text: t }))), en: D.record };
-  W = D.weeks || {}; N = { question: (W.question || []).length, think: (W.think || []).length, express: W.express ? W.express.length : D.express ? 1 : 0 };   // N = how many weeks a category has
+  W = D.weeks || {}; N = { listen: (W.listen || []).length, question: (W.question || []).length, think: (W.think || []).length, express: W.express ? W.express.length : D.express ? 1 : 0 };   // N = how many weeks a category has
   KEY = 'gbk.' + D.id; P = {}; try { P = JSON.parse(localStorage[KEY] || '{}'); } catch (e) {} if (W.express && P.express && !P.express_w0) P.express_w0 = 1;   /* the old single Express video = week 1 now */ localStorage['gbk.cur'] = D.id; }
 const has = k => k === 'listen' || k === 'record' || N[k] > 0;                 // a category this story has content for
 const finished = id => { const keep = D.id; use(id); const r = allDone(); use(keep); return r; };
@@ -21,8 +21,8 @@ const META = { listen: ['LISTEN', '듣기', '🎧'], question: ['QUESTION', '질
 const LANGS = [['ko', '가', '한국어', '#ff5a5a'], ['en', 'ABC', 'English', '#4c9bff']];
 const save = () => { localStorage[KEY] = JSON.stringify(P); };
 const recDone = l => (P['rec_' + l] || 0) >= FLAT[l].length;
-const got = k => k === 'listen' ? (P.listen ? 1 : 0) : k === 'record' ? (recDone('ko') ? 1 : 0) + (recDone('en') ? 1 : 0) : k === 'express' && !W.express ? (P.express ? 1 : 0) : Array.from({ length: N[k] }, (_, i) => P[k + '_w' + i] ? 1 : 0).reduce((a, b) => a + b, 0);
-const isDone = k => k === 'listen' || k === 'record' ? got(k) > 0 : got(k) >= N[k], allDone = () => STEPS.filter(has).every(isDone);   // one language is enough to finish LISTEN or RECORD
+const got = k => k === 'listen' && W.listen ? (P.listen ? N.listen : W.listen.filter((_, i) => P['listen_w' + i]).length) : k === 'listen' ? (P.listen ? 1 : 0) : k === 'record' ? (recDone('ko') ? 1 : 0) + (recDone('en') ? 1 : 0) : k === 'express' && !W.express ? (P.express ? 1 : 0) : Array.from({ length: N[k] }, (_, i) => P[k + '_w' + i] ? 1 : 0).reduce((a, b) => a + b, 0);
+const isDone = k => k === 'listen' && W.listen ? got(k) >= N.listen : k === 'listen' || k === 'record' ? got(k) > 0 : got(k) >= N[k], allDone = () => STEPS.filter(has).every(isDone);   // one language is enough to finish LISTEN or RECORD
 const mark = (k, n) => { if ((P[k] || 0) < n) { P[k] = n; save(); } };
 
 // ---------- stage ----------
@@ -127,7 +127,7 @@ routes.story = () => { screen('red'); add('<div class="floor"></div>'); bunting(
    <div class="ibtn btn" data-go="done" style="right:28px;top:22px">🏆<div class="cnt">${ALL.filter(s => finished(s.id)).length}</div></div>`);
   const last = STORY.ko.length - 1, pics = [STORY.ko[1].pic, STORY.ko[Math.min(2, last)].pic, STORY.ko[1].pic, D.express ? D.express[0].pic : STORY.ko[last].pic, STORY.en[last].pic], next = STEPS.findIndex(k => has(k) && !isDone(k));
   STEPS.forEach((k, i) => { const [en, ko, ic] = META[k], n = N[k], c = C5[i], on = has(k);
-    const two = k === 'listen' || k === 'record', prog = !on ? '<div class="big">🔜</div>' : n === 1 ? `<div class="big">${isDone(k) ? '⭐' : '☆'}</div>` : k === 'listen' ? `<div class="big">${P.listen ? '⭐' : '☆'}</div>` : two ? `<div class="big">${LANGS.map(([l]) => recDone(l) ? '⭐' : '☆').join(' ')}</div>` : `<div class="dots">${Array.from({ length: n }, (_, j) => `<i style="${P[k + '_w' + j] ? 'background:' + c : ''}"></i>`).join('')}</div>`;
+    const two = k === 'listen' || k === 'record', prog = !on ? '<div class="big">🔜</div>' : n === 1 ? `<div class="big">${isDone(k) ? '⭐' : '☆'}</div>` : k === 'listen' && !W.listen ? `<div class="big">${P.listen ? '⭐' : '☆'}</div>` : two && k !== 'listen' ? `<div class="big">${LANGS.map(([l]) => recDone(l) ? '⭐' : '☆').join(' ')}</div>` : `<div class="dots">${Array.from({ length: n }, (_, j) => `<i style="${P[k + '_w' + j] || (k === 'listen' && P.listen) ? 'background:' + c : ''}"></i>`).join('')}</div>`;
     const tag = two ? '가 · ABC' : '';
     const el = add(`<div class="sc btn ${i === next ? 'next' : ''}" ${on ? `data-go="${k}"` : 'data-nosfx'} style="left:${36 + i * 298}px;--r:${[-2.5, 1.5, -1.5, 2, -2][i]}deg;animation-delay:${i * .35}s">${paper(272, 440)}
      <div class="pic" style="background-image:url(${pics[i]});${on ? '' : 'filter:grayscale(.7);opacity:.6'}"></div>${tag ? `<div class="lang" style="color:${c};border-color:${c}">${tag}</div>` : ''}
@@ -148,7 +148,8 @@ function chooser(bg, step, state, pick, extra) { screen(bg); back('story'); cons
 // ---------- LISTEN: the story in Korean or in English ----------
 // LISTEN: ONE video with both languages in it (user, 24 Dec; the video will be supplied: video/<id>-listen.mp4).
 // Until it is there: the Korean pages, then the English pages, read aloud.
-routes.listen = () => player({ file: `video/${D.id}-listen.mp4`, pages: [...STORY.ko.map(p => ({ ...p, lang: 'ko' })), ...STORY.en.map(p => ({ ...p, lang: 'en' }))], lang: 'ko', back: 'story', key: 'listen' });
+// boss 28 Dec: LISTEN is divided over four weeks too (videos will be supplied: video/<id>-listen-w1..4.mp4); a story without weeks.listen keeps the one video.
+routes.listen = () => W.listen ? weeks('listen', 'red', k => STORY.ko[W.listen[k][0]].pic, k => player({ file: `video/${D.id}-listen-w${k + 1}.mp4`, pages: W.listen[k].map(i => ({ ...STORY.ko[i], lang: 'ko' })), lang: 'ko', back: 'listen', key: 'listen_w' + k, after: 'listen' })) : player({ file: `video/${D.id}-listen.mp4`, pages: [...STORY.ko.map(p => ({ ...p, lang: 'ko' })), ...STORY.en.map(p => ({ ...p, lang: 'en' }))], lang: 'ko', back: 'story', key: 'listen' });
 async function player({ file, pages, lang, back: backTo, key, tall, seg, after = 'story', then }) { const g = screen('dark'); add(`<div class="ibtn btn" data-go="${backTo}" data-down style="left:28px;top:22px">⬅️</div>`);
   let hasVideo = false; try { hasVideo = (await fetch(file, { method: 'HEAD' })).ok; } catch (e) {} if (g !== gen) return;
   let fin = false; const finish = () => { if (fin || g !== gen) return; fin = true; if (then) return then(); mark(key, 1); party(() => go(after)); };
@@ -190,7 +191,7 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
       if (r.gift !== undefined) { (gdone[i] = gdone[i] || new Set()).add(r.gift); if (gdone[i].size < r.of) return show(); }   // boss 28 Dec: write the first letter for EVERY gift, then go on
       fin.add(i); i + 1 < idx.length ? (i++, show()) : (mark(step + '_w' + wk, 1), party(() => go(step))); };
     const wide = r.type === 'order', qx = wide ? 318 : 880, qw = wide ? 900 : 600, shown = r.type === 'say' ? r.text : r.q, qh = wide ? 150 : (shown.length > 24 ? 232 : 190);
-    if (r.pic && !wide && r.type !== 'find' && r.type !== 'draw' && r.type !== 'match') add(`<div class="frame" style="${r.tall ? 'left:190px;top:112px;width:500px;height:605px' : 'left:56px;top:128px;width:770px;height:466px'}"><i style="background-image:url(${r.pic})"></i></div>`);
+    if (r.pic && !wide && r.type !== 'find' && r.type !== 'draw' && r.type !== 'match' && r.type !== 'link' && r.type !== 'spot') add(`<div class="frame" style="${r.tall ? 'left:190px;top:112px;width:500px;height:605px' : 'left:56px;top:128px;width:770px;height:466px'}"><i style="background-image:url(${r.pic})"></i></div>`);
     const qc = add(`<div class="qcard" style="left:${qx}px;top:${wide ? 150 : 176}px;width:${qw}px;height:${qh}px">${paper(qw, qh)}<div class="spk btn" data-nosfx>🔊</div><div class="q" style="${wide ? 'top:64px' : ''}">${tidy(shown)}</div></div>`), spk = qc.querySelector('.spk');
     spk.onclick = () => { if (!busy) { busy = true; ask(); } };
     const top = 176 + qh + 34;
@@ -206,18 +207,57 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
     // workbook page "look at the picture": tap each thing in the picture; a red circle is drawn round it, as in the book
     /* a workbook matching page made interactive and CHECKED (user 24 Dec: not just drawing on the page): tap a friend, their ribbon
        stands out (a veil fades the others), follow it and tap the gift it leads to. Wrong gift = try again. */
+    /* boss 28 Dec: the workbook page itself is the activity, not question cards beside it.
+       'link' (page 19): tap a word tag on the page, then its picture: a line is drawn between their printed dots.
+       'spot' (page 30): the voice names a feeling, the child taps that panel on the page; then the page's line is read with feeling. */
+    if (r.type === 'link' || r.type === 'spot') { const fr = add(`<div class="frame btn" data-nosfx style="left:190px;top:112px;width:500px;height:605px"><i style="background-image:url(${r.pic})"></i><svg viewBox="0 0 500 605" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1"></svg><b class="ring sel" style="display:none"></b></div>`), svg = fr.querySelector('svg'), selR = fr.querySelector('.sel'), done = new Set(); let sel = -1, cur = 0;
+      const near = (pt, fx, fy, rad) => Math.hypot((fx - pt[0]) * .826, fy - pt[1]) < rad, ring = pt => add(`<b class="ring pop" style="left:${pt[0] * 100}%;top:${pt[1] * 100}%;border-color:#2fb85a"></b>`, fr);
+      const bad = async () => { busy = true; sfx.wrong(); anim(fr, 'wob'); await say(D.say.again); if (live()) busy = false; };
+      fr.onclick = async e => { if (busy) return; const [fx, fy] = frac(e, fr);
+        if (r.type === 'spot') { const hit = r.items.findIndex(p => fy >= p.y[0] && fy < p.y[1]); if (hit < 0 || hit < cur) return; if (hit !== cur) return bad();
+          const p = r.items[cur]; ring(p.at); sfx.right(); burst(190 + p.at[0] * 500, 112 + p.at[1] * 605); busy = true; await say(p.say); if (!live()) return;
+          if (++cur === r.items.length) return win(441, 400); await say(r.items[cur].ask); if (live()) busy = false; return; }
+        const from = r.pairs.findIndex((p, j) => !done.has(j) && near(p.from, fx, fy, .1)), to = r.pairs.findIndex(p => near(p.to, fx, fy, .11));
+        if (from >= 0) { sel = from; selR.style.cssText = `left:${r.pairs[sel].from[0] * 100}%;top:${r.pairs[sel].from[1] * 100}%;border-color:#ffd21f`; anim(selR, 'pop'); sfx.tap(); busy = true; await say(r.pairs[sel].t); if (live()) busy = false; return; }
+        if (to < 0) return;
+        if (sel < 0) { busy = true; anim(fr, 'wob'); await say(r.first); if (live()) busy = false; return; }
+        if (to !== sel) return bad();
+        const p = r.pairs[sel]; done.add(sel); selR.style.display = 'none';
+        svg.insertAdjacentHTML('beforeend', `<line x1="${p.d1[0] * 500}" y1="${p.d1[1] * 605}" x2="${p.d2[0] * 500}" y2="${p.d2[1] * 605}" stroke="${p.col}" stroke-width="9" stroke-linecap="round" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" style="transition:stroke-dashoffset .55s"/>`);
+        const ln = svg.lastChild; ln.getBoundingClientRect(); ln.style.strokeDashoffset = 0; ring(p.to); sfx.right(); burst(190 + p.to[0] * 500, 112 + p.to[1] * 605); busy = true; await say(p.say); if (!live()) return; sel = -1;
+        if (done.size === r.pairs.length) return win(441, 400); busy = false; }; }
     if (r.type === 'match') { const fr = add(`<div class="frame btn" data-nosfx style="left:190px;top:112px;width:500px;height:605px"><i style="background-image:url(${r.pic})"></i>${r.pairs.map((p, j) => `<img class="veil" data-j="${j}" src="${p.veil}">`).join('')}<b class="ring sel" style="display:none"></b></div>`), done = new Set(), selR = fr.querySelector('.sel'); let sel = -1;
       const chips = r.pairs.map((p, j) => add(`<div class="pick word" style="left:${880 + (j % 2) * 308}px;top:${top + (j / 2 | 0) * 118}px;width:292px;height:100px">${p.t}</div>`));
       const near = (pt, fx, fy, rad) => Math.hypot((fx - pt[0]) * .826, fy - pt[1]) < rad, veil = j => fr.querySelectorAll('.veil').forEach(v => v.classList.toggle('on', +v.dataset.j === j));
       const ring = pt => add(`<b class="ring pop" style="left:${pt[0] * 100}%;top:${pt[1] * 100}%;border-color:#2fb85a"></b>`, fr);
-      fr.onclick = async e => { if (busy) return; const bx = fr.getBoundingClientRect(), [fx, fy] = frac(e, fr);
+      let dragged = false;
+      fr.onclick = async e => { if (busy || dragged) return; const bx = fr.getBoundingClientRect(), [fx, fy] = frac(e, fr);
         const from = r.pairs.findIndex((p, j) => !done.has(j) && near(p.from, fx, fy, .11)), to = r.pairs.findIndex(p => near(p.to, fx, fy, .12));
-        if (from >= 0) { sel = from; veil(sel); selR.style.cssText = `left:${r.pairs[sel].from[0] * 100}%;top:${r.pairs[sel].from[1] * 100}%;border-color:#ffd21f`; anim(selR, 'pop'); sfx.tap(); busy = true; await say(r.hint); if (live()) busy = false; return; }
+        if (from >= 0) { sel = from; veil(sel); dim(); selR.style.cssText = `left:${r.pairs[sel].from[0] * 100}%;top:${r.pairs[sel].from[1] * 100}%;border-color:#ffd21f`; anim(selR, 'pop'); sfx.tap(); busy = true; await say(r.hint); if (live()) busy = false; return; }
         if (to < 0) return;
         if (sel < 0) { busy = true; anim(fr, 'wob'); await say(r.first); if (live()) busy = false; return; }
         if (to !== sel) { busy = true; sfx.wrong(); anim(fr, 'wob'); await say(D.say.again); if (live()) busy = false; return; }
-        const p = r.pairs[sel]; done.add(sel); selR.style.display = 'none'; ring(p.from); ring(p.to); chips[sel].classList.add('ok'); sfx.right(); burst(190 + p.to[0] * 500, 112 + p.to[1] * 605); busy = true; await say(p.say); if (!live()) return; veil(-1); sel = -1;
-        if (done.size === r.pairs.length) return win(441, 400); busy = false; }; }
+        return good(); };
+      const good = async () => { const p = r.pairs[sel]; done.add(sel); selR.style.display = 'none'; ring(p.from); ring(p.to); chips[sel].classList.add('ok'); sfx.right(); burst(190 + p.to[0] * 500, 112 + p.to[1] * 605); busy = true; await say(p.say); if (!live()) return; veil(-1); sel = -1;
+        if (done.size === r.pairs.length) return win(441, 400); busy = false; };
+      /* user 28 Dec: the finger FOLLOWS the ribbon and leaves a line. Press on a friend's hands, slide along the ribbon to the gift. The line counts
+         when it ends on that friend's gift and the finger passed near 60% of that ribbon (a straight shortcut misses most of a winding ribbon) (the ribbon = art/rb-18-<colour>-m.png from video/ribbons.py;
+         generous: 3-year-olds). Tapping friend then gift still works. */
+      fr.style.touchAction = 'none'; const sv = add('<svg viewBox="0 0 500 605" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3"></svg>', fr);
+      const masks = r.pairs.map(p => { const o = {}, im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = 200; c.height = 242; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, 200, 242); o.d = x.getImageData(0, 0, 200, 242).data; o.cells = []; for (let y = 0; y < 242; y += 4) for (let x2 = 0; x2 < 200; x2 += 4) if (o.d[(y * 200 + x2) * 4 + 3] > 128) o.cells.push([x2, y]); }; im.src = p.veil.replace('.png', '-m.png'); return o; });
+      const inB = fy => fy >= .41 && fy <= .71, onR = (j, fx, fy) => { const d = masks[j].d; if (!d) return true; const X = Math.round(fx * 200), Y = Math.round(fy * 242);
+        return [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7], [5, 5], [-5, 5], [5, -5], [-5, -5]].some(([dx, dy]) => { const x = X + dx, y = Y + dy; return x >= 0 && x < 200 && y >= 0 && y < 242 && d[(y * 200 + x) * 4 + 3] > 128; }); };
+      let dr = null; const dim = () => sv.querySelectorAll('polyline').forEach(l => { l.style.transition = 'opacity .4s'; l.style.opacity = .25; });   // user 28 Dec: lines already made go faint when another friend is picked
+      fr.onpointerdown = e => { if (busy) return; const [fx, fy] = frac(e, fr), j = r.pairs.findIndex((p, k) => !done.has(k) && near(p.from, fx, fy, .13)); if (j < 0) return; try { fr.setPointerCapture(e.pointerId); } catch (_) {} dim();
+        dr = { j, pts: [[fx, fy]], seen: new Set(), el: add('<polyline fill="none" stroke="#ff3b8d" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 3px #fff)"/>', sv) }; };
+      fr.onpointermove = e => { if (!dr) return; const [fx, fy] = frac(e, fr), l = dr.pts[dr.pts.length - 1]; if (Math.hypot(fx - l[0], fy - l[1]) < .012) return;
+        if (dr.pts.length === 1) { sel = dr.j; veil(sel); selR.style.cssText = `left:${r.pairs[sel].from[0] * 100}%;top:${r.pairs[sel].from[1] * 100}%;border-color:#ffd21f`; }
+        dr.pts.push([fx, fy]); (masks[dr.j].cells || []).forEach(([cx, cy], i) => { if (Math.hypot(cx - fx * 200, cy - fy * 242) < 13) dr.seen.add(i); }); dr.el.setAttribute('points', dr.pts.map(p => (p[0] * 500).toFixed(1) + ',' + (p[1] * 605).toFixed(1)).join(' ')); };
+      fr.onpointerup = fr.onpointercancel = async () => { if (!dr) return; const d = dr; dr = null; if (d.pts.length < 6) return d.el.remove();          // a tap: the click below handles it
+        dragged = true; setTimeout(() => dragged = false, 80); const [fx, fy] = d.pts[d.pts.length - 1], to = r.pairs.findIndex(p => near(p.to, fx, fy, .14));
+        if (to === d.j && (!masks[d.j].cells || d.seen.size / masks[d.j].cells.length >= .6)) { sel = d.j; return good(); }
+        d.el.style.transition = 'opacity .5s'; d.el.style.opacity = 0; setTimeout(() => d.el.remove(), 500); busy = true;
+        if (to >= 0 && to !== d.j) { sfx.wrong(); anim(fr, 'wob'); await say(D.say.again); } else await say(r.hint); if (live()) busy = false; }; }
     /* workbook tracing page made interactive and CHECKED (user 24 Dec: page 31 "was always going to be a tracing activity"): one speech
        bubble of the page fills the screen; the page's own printed dots turn into solid line as the finger passes; a letter is done when
        half of its dots are covered (any direction; lenient since 28 Dec); all letters -> the words are said, then the next bubble. Dots: tools/trace_dots.py. */
