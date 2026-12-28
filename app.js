@@ -153,7 +153,9 @@ function chooser(bg, step, state, pick, extra) { screen(bg); back('story'); cons
 // LISTEN: ONE video with both languages in it (user, 24 Dec; the video will be supplied: video/<id>-listen.mp4).
 // Until it is there: the Korean pages, then the English pages, read aloud.
 // boss 28 Dec: LISTEN is divided over four weeks too (videos will be supplied: video/<id>-listen-w1..4.mp4); a story without weeks.listen keeps the one video.
-routes.listen = () => W.listen ? weeks('listen', 'red', k => STORY.ko[W.listen[k][0]].pic, k => player({ file: `video/${D.id}-listen-w${k + 1}.mp4`, pages: W.listen[k].map(i => ({ ...STORY.ko[i], lang: 'ko' })), lang: 'ko', back: 'listen', key: 'listen_w' + k, after: 'listen' })) : player({ file: `video/${D.id}-listen.mp4`, pages: [...STORY.ko.map(p => ({ ...p, lang: 'ko' })), ...STORY.en.map(p => ({ ...p, lang: 'en' }))], lang: 'ko', back: 'story', key: 'listen' });
+routes.listen = () => W.listen ? weeks('listen', 'red', k => STORY.ko[W.listen[k][0]].pic, k => player({ file: `video/${D.id}-listen-w${k + 1}.mp4`, pages: W.listen[k].map(i => ({ ...STORY.ko[i], lang: 'ko' })), lang: 'ko', back: 'listen',
+  /* boss 28 Dec: every Listen week is heard in Korean and then in English. English = video/<id>-listen-w<k>-en.mp4 when it exists, else the English pages read aloud */
+  then: () => player({ file: `video/${D.id}-listen-w${k + 1}-en.mp4`, pages: W.listen[k].map(i => ({ ...STORY.en[i], lang: 'en' })), lang: 'en', back: 'listen', key: 'listen_w' + k, after: 'listen' }) })) : player({ file: `video/${D.id}-listen.mp4`, pages: [...STORY.ko.map(p => ({ ...p, lang: 'ko' })), ...STORY.en.map(p => ({ ...p, lang: 'en' }))], lang: 'ko', back: 'story', key: 'listen' });
 async function player({ file, pages, lang, back: backTo, key, tall, seg, after = 'story', then }) { const g = screen('dark'); add(`<div class="ibtn btn" data-go="${backTo}" data-down style="left:28px;top:22px">⬅️</div>`);
   let hasVideo = false; try { hasVideo = (await fetch(file, { method: 'HEAD' })).ok; } catch (e) {} if (g !== gen) return;
   let fin = false; const finish = () => { if (fin || g !== gen) return; fin = true; if (then) return then(); mark(key, 1); party(() => go(after)); };
@@ -490,7 +492,11 @@ function speaking(o) { const { step, list, lang } = o, en = lang === 'en', n = l
       if (blob) { await putClip(`${o.clip}:${i}`, blob); m.firstChild.textContent = '🔈'; await playBlob(blob); if (!live()) return; } else m.firstChild.textContent = '👏';
       sfx.right(); burst(1180, 505); await wait(800); nextLine(); }; };
   show(true); }
-routes.express = () => W.express ? weeks('express', 'green', k => k ? D.write[W.express[k][0]].wpic : D.express[0].pic, k => k ? rounds('express', 'green', k, D.write) : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', tall: true, after: 'express' }), k => k ? D.write[W.express[k][0]].word : '')   // boss 28 Dec: four weeks. Week 1 = the video, weeks 2-4 = trace important words of the book (D.write)
+const SONG = { a1: 1 };   // stories whose Express week 1 has a second video (actions + song)
+routes.express = () => W.express ? weeks('express', 'green', k => k ? D.write[W.express[k][0]].wpic : D.express[0].pic, k => k ? rounds('express', 'green', k, D.write) : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', tall: true, after: 'express',
+  /* user 28 Dec night: after the Manito video comes the 유희 동작 + song video (video/<id>-express-song.mp4, given: it teaches the six actions, then the song).
+     Only when that file exists; a skip button on the first video jumps to it; the week's star comes after the song. */
+  then: SONG[D.id] ? () => player({ file: `video/${D.id}-express-song.mp4`, pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', tall: true, after: 'express' }) : null }), k => k ? D.write[W.express[k][0]].word : '')   // boss 28 Dec: four weeks. Week 1 = the video, weeks 2-4 = trace important words of the book (D.write)
   : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'story', key: 'express', tall: true });   // one video: the book's last activity page
 // RECORD: the child chooses Korean and/or English and reads the whole story; a finished language becomes "my book"
 const recordLang = lang => speaking({ step: 'record', bg: 'purple', lang, times: lang === 'en' ? 2 : 1, list: FLAT[lang], pkey: 'rec_' + lang, clip: `${D.id}:rec:${lang}`, back: 'record', end: () => myBook(lang, true) });
