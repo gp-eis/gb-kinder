@@ -124,3 +124,8 @@ img.ic{height:1.18em;width:auto;vertical-align:-.24em;pointer-events:none;user-s
 .ibtn.gl img.ic{height:1.3em;vertical-align:0}
 img.ic.pic{height:1.3em;vertical-align:-.3em;filter:drop-shadow(0 .05em .04em #0004)}
 .pick span img.ic{display:inline-block;width:auto;height:1.25em;margin:0;background:none;border-radius:0;vertical-align:middle}
+/* user 29 Dec: gift pictures must sit centred in their card. A wide picture (the glasses) no longer runs past the card's edges. */
+.pick span{display:flex;align-items:center;justify-content:center;height:128px}
+.pick span img.ic{width:auto;height:auto;max-width:150px;max-height:112px;object-fit:contain}
+/* 29 Dec: the picture beside the tracing card stays whole and centred, however wide it is (the hair pin ran under the card) */
+.gem img.ic{width:auto;height:auto;max-width:230px;max-height:185px;object-fit:contain}
