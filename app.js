@@ -1,7 +1,7 @@
 // GB Kinder sample (local only). Screens: front, story, listen, question, think, express, record, done.
 // Progress stays on this device: localStorage 'gbk.a1'; the child's recordings: IndexedDB 'gbk-voice'.
 (() => {
-const S = document.getElementById('s'), ALL = [window.GBK, ...(window.GBK_MORE || [])], SAY = window.GBK.say;
+const S = document.getElementById('s'), ALL = [window.GBK, ...(window.GBK_MORE || [])].filter(s => s.id !== 'c1b')   /* boss, 26 Dec: Level C is one story a number (c1b stays in data.js, unused) */, SAY = window.GBK.say;
 const QUIET = /[?&]quiet/.test(location.search);   // ?quiet = no voice, no sounds, short waits (for checking)
 if (/[?&]reset/.test(location.search)) { Object.keys(localStorage).filter(k => k.startsWith('gbk.')).forEach(k => localStorage.removeItem(k)); indexedDB.deleteDatabase('gbk-voice'); }
 // the story being played: D = its data, STORY = pages per language (LISTEN), FLAT = single lines per language (RECORD), P = its progress
@@ -99,13 +99,13 @@ document.addEventListener('click', e => { const b = e.target.closest('.btn'); if
 const routes = {};
 function go(name) { history.replaceState(null, '', '#' + name); (routes[name] || routes.front)(); }
 
-// ---------- front: Level A, B and C are all open; C has two stories ----------
+// ---------- front: Level A, B and C are all open; one story each (boss, 26 Dec) ----------
 const openStory = id => { use(id); go('story'); };
 routes.front = () => { screen('red'); add('<div class="floor"></div>'); bunting(560, 980);
   add(`<div class="logo"><img src="art/gb-great-baccalaureat-teal.png"><span>GB Kinder</span></div>
    <div class="ibtn btn" data-go="done" style="left:28px;bottom:26px">🏆<div class="cnt">${ALL.filter(s => finished(s.id)).length}</div></div>`);
   const keep = D.id, dots = id => { use(id); const h = STEPS.filter(has).map(k => `<i style="${isDone(k) ? 'background:' + C5[STEPS.indexOf(k)] : ''}"></i>`).join(''); use(keep); return h; };
-  [['A', ['a1']], ['B', ['b1']], ['C', ['c1a', 'c1b']]].forEach(([l, ids], i) => { const st = ids.map(id => ALL.find(s => s.id === id)), one = st.length === 1;
+  [['A', ['a1']], ['B', ['b1']], ['C', ['c1a']]].forEach(([l, ids], i) => { const st = ids.map(id => ALL.find(s => s.id === id)), one = st.length === 1;
     const b = add(`<div class="bk ${one ? 'btn' : ''}" style="left:${68 + i * 480}px;--r:${[-2.5, 1.5, 2.5][i]}deg;animation-delay:${i * .5}s"></div>`);
     b.innerHTML = paper(440, 490) + (one ? `<div class="cv" style="left:34px;top:104px;width:372px;height:226px;background-image:url(${st[0].cover})"></div><div class="name" style="top:348px">${st[0].title}</div>
       <div class="dots" style="left:0;right:0;top:412px">${dots(ids[0])}</div>`

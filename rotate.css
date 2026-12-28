@@ -1,0 +1,22 @@
+/* Landscape only (user, 28 Dec 2026: "same as the GB Magic Library ... locked to landscape").
+   Copied in idea from ../cest-la-vie/app/ui/rotate.css + rotate.js, in GB Kinder's own red gingham look.
+   The turn-your-phone screen shows only on touch screens held upright; hidden everywhere else. */
+#gbk-rotate{display:none}
+@media (orientation: portrait) and (pointer: coarse){
+  #gbk-rotate{display:grid;place-items:center;position:fixed;inset:0;z-index:2147483000;padding:24px;text-align:center;color:#fff;
+    font-family:Jua,Fredoka,"Noto Sans KR",ui-rounded,system-ui,sans-serif;
+    background:repeating-linear-gradient(90deg,#ffffff2b 0 24px,#0000 24px 48px),repeating-linear-gradient(0deg,#ffffff2b 0 24px,#0000 24px 48px),#ef5345}
+  #s{visibility:hidden}
+}
+#gbk-rotate .rt-box{display:grid;justify-items:center;gap:12px;max-width:340px;padding:30px 26px 28px;border-radius:30px;background:#fffaf0;color:#5a3320;
+  border:6px solid #fff;box-shadow:0 10px 0 #0003}
+#gbk-rotate .rt-phone{width:62px;height:104px;border:6px solid #ef5345;border-radius:16px;position:relative;background:#fff;animation:gbkTurn 2.4s ease-in-out infinite;margin:14px 0 20px}
+#gbk-rotate .rt-phone span{position:absolute;left:50%;bottom:7px;width:14px;height:5px;margin-left:-7px;border-radius:3px;background:#ef5345}
+#gbk-rotate .rt-ko{margin:0;font-size:25px;line-height:1.3}
+#gbk-rotate .rt-en{margin:0;font-size:17px;line-height:1.3;color:#b0563a}
+#gbk-rotate .rt-go{margin-top:8px;font:inherit;font-size:20px;color:#fff;background:#3aa862;border:0;border-radius:999px;padding:14px 26px;box-shadow:0 6px 0 #25753f;cursor:pointer}
+#gbk-rotate .rt-tip{margin:6px 0 0;font-size:14px;line-height:1.55;color:#8a6a58;font-family:"Noto Sans KR",system-ui,sans-serif}
+@keyframes gbkTurn{0%,20%{transform:rotate(0)}50%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
+@media (prefers-reduced-motion: reduce){#gbk-rotate .rt-phone{animation:none}}
+#gbk-rotate p,#gbk-rotate .rt-go{word-break:keep-all}
+#gbk-rotate .rt-go small{display:block;font-size:14px;opacity:.9;margin-top:2px}
