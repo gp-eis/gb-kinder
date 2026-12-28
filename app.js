@@ -487,6 +487,12 @@ function rounds(step, bg, wk, list = D[step]) { const idx = W[step][wk], fin = n
         const p = add(`<div class="puff" style="left:${1300}px;top:${top + 30 + n * 14}px">후~</div>`); setTimeout(() => p.remove(), 1100); await wait(900); if (!live()) return; if (n >= 3) win(1180, top + 100); else busy = false; }; }
     // EXPRESS (the book's last activity page): hear it, tap each numbered step to hear it, say the sentence
     // a lesson page that is only looked at or talked about: ✅ wakes up when the narrator has finished
+    /* boss 29 Dec: on the 살펴봐요 screens a button makes the story picture FULL SCREEN (the frame crops it); tap the picture or the button, tap again to close. */
+    if (r.type === 'look' && r.pic) { const fr = S.querySelector('.frame'), ic = d => `<svg viewBox="0 0 48 48" width="48" height="48" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`,
+        OUT = 'M8 18V8h10M40 18V8H30M8 30v10h10M40 30v10H30', IN = 'M18 8v10H8M30 8v10h10M18 40V30H8M30 40V30h10';
+      const zb = add(`<div class="btn zoomb" data-nosfx style="position:absolute;left:734px;top:502px;width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffc46b,#ff8a1f);border:6px solid #fff;box-shadow:0 8px 0 #0004;display:grid;place-items:center;z-index:3">${ic(OUT)}</div>`);
+      const open = () => { sfx.tap(); const ov = add(`<div class="btn" data-nosfx style="position:absolute;inset:0;background:#10241ae6 url(${r.pic}) center/contain no-repeat;z-index:20;animation:pop .3s both"><div style="position:absolute;right:24px;bottom:24px;width:96px;height:96px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffc46b,#ff8a1f);border:6px solid #fff;box-shadow:0 8px 0 #0004;display:grid;place-items:center">${ic(IN)}</div></div>`); ov.onclick = () => { sfx.tap(); ov.remove(); }; };
+      zb.onclick = open; if (fr) { fr.classList.add('btn'); fr.dataset.nosfx = ''; fr.onclick = open; } }
     if (r.type === 'look') { const b = add(`<div class="mic btn wait" data-nosfx style="left:1095px;top:${top + 40}px;background:radial-gradient(circle at 35% 30%,#fff,#d9ffd9);box-shadow:0 10px 0 #2a8c4d,0 16px 16px #0003">✅</div>`);
       after = () => { b.classList.remove('wait'); b.classList.add('go'); }; b.onclick = () => { if (busy) return; win(1180, top + 125); }; }
     if (r.type === 'hear') after = () => { if (S.querySelector('.go1')) return; const b = add(`<div class="mic btn go go1" style="left:1095px;top:${top + 20}px;background:radial-gradient(circle at 35% 30%,#fff,#d9ffd9);box-shadow:0 10px 0 #2a8c4d,0 16px 16px #0003">▶️</div>`); b.onclick = () => { if (!busy) win(1180, top + 100); }; };
@@ -552,7 +558,7 @@ function week1(part, at) { const f1 = `video/${D.id}-express.mp4`, f2 = `video/$
   if (!s) return player({ ...base, file: f1, tall: D.id === 'a1' });
   part ? player({ ...base, file: f2, tall: true, start: at, chapters: [{ n: '설명', go: () => week1(0) }, { n: '동작', t: 0 }, { n: '노래', t: s }] })
        : player({ ...base, file: f1, tall: true, then: () => week1(1), chapters: [{ n: '설명', t: 0 }, { n: '동작', go: () => week1(1) }, { n: '노래', go: () => week1(1, s) }] }); }
-const LPARTS = { a1: { 1: [{ n: '낱말', t: 0 }, { n: '쓰기', t: 15 }, { n: '한 번 더', t: 29 }], 2: [{ n: '낱말', t: 0 }, { n: '쓰기', t: 23 }, { n: '한 번 더', t: 31 }] } };   // parts of the given letter videos (seconds, read from frame sheets)   // stories whose Express week 1 has a second video (actions + song)
+const LPARTS = { a1: { 1: [{ n: '낱말', t: 0 }, { n: '쓰기', t: 15 }, { n: '한 번 더', t: 29 }], 2: [{ n: '낱말', t: 0 }, { n: '쓰기', t: 23 }, { n: '한 번 더', t: 31 }], 3: [{ n: '쓰기', t: 0 }, { n: '소리', t: 23 }, { n: '맞혀요', t: 63 }] } };   // parts of the given letter videos (seconds, read from frame sheets)   // stories whose Express week 1 has a second video (actions + song)
 routes.express = () => W.express ? weeks('express', 'green', k => k ? D.write[W.express[k][0]].wpic : D.express[0].pic, k => k ? letterVideo(k) : week1(0),
  k => k ? D.write[W.express[k][0]].word : '')   // boss 28 Dec: four weeks. Week 1 = the video, weeks 2-4 = trace important words of the book (D.write)
   : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'story', key: 'express', tall: true });   // one video: the book's last activity page
