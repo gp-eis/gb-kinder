@@ -81,12 +81,16 @@ function say(text, lang = 'ko', rate) { return new Promise(res => {
   const v = voices.find(v => v.lang.replace('_', '-').toLowerCase().startsWith(lang));
   if (QUIET) { t = setTimeout(fin, 150); window.__sayEnd = fin; return; }
   const id = vid(lang === 'en' ? 'en' : 'ko', text);
-  if (window.GBK_VOICE && GBK_VOICE[id]) { const a = new Audio('voice/' + id + '.mp3'); clipA = a; const end = () => { if (clipA === a) clipA = null; fin(); };
-    a.onended = end; a.onerror = end; window.__sayEnd = () => { try { a.pause(); } catch (e) {} end(); }; t = setTimeout(() => { if (!a.paused || a.ended) return; }, 0);
-    a.play().catch(end); return; }
-  if (!('speechSynthesis' in window) || !v) { t = setTimeout(fin, long); window.__sayEnd = fin; return; }   // no voice on this device: the words stay on screen for a while
-  const u = new SpeechSynthesisUtterance(text.replace(/[‘’~]/g, '')); u.voice = v; u.lang = v.lang; u.rate = rate || (lang === 'ko' ? .92 : .82); u.pitch = 1.1;
-  u.onend = fin; u.onerror = fin; t = setTimeout(fin, long + 4000); window.__sayEnd = fin; speechSynthesis.speak(u); }); }
+  /* 28 Dec: the clip is ALWAYS tried, also when the list (voice/clips.js) does not name it: a browser that kept an old copy of the list played the
+     device voice for newly recorded lines. The device voice speaks only when the clip file really is not there. */
+  const known = window.GBK_VOICE && GBK_VOICE[id];
+  const dev = () => { if (done) return; if (!('speechSynthesis' in window) || !v) { t = setTimeout(fin, long); window.__sayEnd = fin; return; }   // no voice on this device: the words stay on screen for a while
+    const u = new SpeechSynthesisUtterance(text.replace(/[‘’~]/g, '')); u.voice = v; u.lang = v.lang; u.rate = rate || (lang === 'ko' ? .92 : .82); u.pitch = 1.1;
+    u.onend = fin; u.onerror = fin; t = setTimeout(fin, long + 4000); window.__sayEnd = fin; speechSynthesis.speak(u); };
+  const a = new Audio('voice/' + id + '.mp3'); clipA = a; let failed = false; const end = () => { if (clipA === a) clipA = null; fin(); };
+  const fail = () => { if (failed) return; failed = true; if (clipA === a) clipA = null; known ? fin() : dev(); };
+  a.onended = end; a.onerror = fail; window.__sayEnd = () => { try { a.pause(); } catch (e) {} end(); };
+  a.play().catch(() => (a.error || !known) ? fail() : end()); }); }
 
 // ---------- the child's voice ----------
 let stream = null, micOK = null, recNow = null;
