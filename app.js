@@ -519,8 +519,12 @@ function speaking(o) { const { step, list, lang } = o, en = lang === 'en', n = l
       if (blob) { await putClip(`${o.clip}:${i}`, blob); m.firstChild.textContent = '🔈'; await playBlob(blob); if (!live()) return; } else m.firstChild.textContent = '👏';
       sfx.right(); burst(1180, 505); await wait(800); nextLine(); }; };
   show(true); }
+/* user 29 Dec: weeks 2 and 3 open with a given letter video (ㅏ, ㅓ); week 4 will get one for both letters from a coworker. A week plays
+   video/<id>-express-w<k>.mp4 first when that file exists (skip button), then its activities. */
+async function letterVideo(k) { const f = `video/${D.id}-express-w${k}.mp4`, g = gen, act = () => rounds('express', 'green', k, D.write); let ok = false; try { ok = (await fetch(f, { method: 'HEAD' })).ok; } catch (e) {} if (g !== gen) return;
+  ok ? player({ file: f, lang: 'ko', back: 'express', then: act }) : act(); }
 const SONG = { a1: 1 };   // stories whose Express week 1 has a second video (actions + song)
-routes.express = () => W.express ? weeks('express', 'green', k => k ? D.write[W.express[k][0]].wpic : D.express[0].pic, k => k ? rounds('express', 'green', k, D.write) : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', tall: D.id === 'a1', after: 'express',
+routes.express = () => W.express ? weeks('express', 'green', k => k ? D.write[W.express[k][0]].wpic : D.express[0].pic, k => k ? letterVideo(k) : player({ file: `video/${D.id}-express.mp4`, pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', tall: D.id === 'a1', after: 'express',
   /* user 28 Dec night: after the Manito video comes the 유희 동작 + song video (video/<id>-express-song.mp4, given: it teaches the six actions, then the song).
      Only when that file exists; a skip button on the first video jumps to it; the week's star comes after the song. */
   then: SONG[D.id] ? () => player({ file: `video/${D.id}-express-song.mp4`, pages: D.express, lang: 'ko', back: 'express', key: 'express_w0', tall: true, after: 'express' }) : null }), k => k ? D.write[W.express[k][0]].word : '')   // boss 28 Dec: four weeks. Week 1 = the video, weeks 2-4 = trace important words of the book (D.write)
