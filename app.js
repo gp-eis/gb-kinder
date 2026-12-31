@@ -111,9 +111,18 @@ function go(name) { history.replaceState(null, '', '#' + name); (routes[name] ||
 
 // ---------- front: Level A, B and C are all open; one story each (boss, 26 Dec) ----------
 const openStory = id => { use(id); go('story'); };
+/* 31 Dec (user, via the Magic Library chat): a subscribed family comes here from GB Magic Library's Level A shelf
+   (…/gb-kinder/?from=magic-library&book=a1-1&back=<address>) and must be able to go back for Level B or C. The way back is kept for the visit
+   (sessionStorage) and shown as a "GB Magic Library" button on the front page and on a story's page. Only a Magic Library address is accepted as
+   the way back (our site's own, or this computer's for testing); anything else falls back to the live hall. */
+const ML_HOME = 'https://gp-eis.github.io/gb-magic-library/#hall', ML_BOOK = { 'a1-1': 'a1', 'a1-2': 'b1', 'a1-3': 'c1a' };
+const mlSafe = u => { try { const x = new URL(u); return (x.origin === 'https://gp-eis.github.io' && x.pathname.startsWith('/gb-magic-library/')) || ((x.hostname === 'localhost' || x.hostname === '127.0.0.1') && /^https?:$/.test(x.protocol)) ? x.href : ML_HOME; } catch (e) { return ML_HOME; } };
+const mlBack = low => { let b = null; try { b = sessionStorage['gbk.back']; } catch (e) {} if (!b) return;
+  const el = add(`<div class="mlback btn${low ? " low" : ""}" data-nosfx><svg viewBox="0 0 24 24" width="34" height="34"><path d="M14.5 5 L7.5 12 L14.5 19" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>GB Magic Library</span></div>`);
+  el.onclick = () => { sfx.tap(); location.href = mlSafe(b); }; };
 routes.front = () => { screen('red'); add('<div class="floor"></div>'); bunting(560, 980);
   add(`<div class="logo"><img src="art/gb-great-baccalaureat-teal.png"><span>GB Kinder</span></div>
-   <div class="ibtn btn" data-go="done" style="left:28px;bottom:26px">🏆<div class="cnt">${ALL.filter(s => finished(s.id)).length}</div></div>`);
+   <div class="ibtn btn" data-go="done" style="left:28px;bottom:26px">🏆<div class="cnt">${ALL.filter(s => finished(s.id)).length}</div></div>`); mlBack();
   const keep = D.id, dots = id => { use(id); const h = STEPS.filter(has).map(k => `<i style="${isDone(k) ? 'background:' + C5[STEPS.indexOf(k)] : ''}"></i>`).join(''); use(keep); return h; };
   [['A', ['a1']], ['B', ['b1']], ['C', ['c1a']]].forEach(([l, ids], i) => { const st = ids.map(id => ALL.find(s => s.id === id)), one = st.length === 1;
     const b = add(`<div class="bk ${one ? 'btn' : ''}" style="left:${68 + i * 480}px;--r:${[-2.5, 1.5, 2.5][i]}deg;animation-delay:${i * .5}s"></div>`);
@@ -126,7 +135,7 @@ routes.front = () => { screen('red'); add('<div class="floor"></div>'); bunting(
   [[985, 120, '⭐', 1.1], [1470, 300, '⭐', .3], [30, 330, '🌟', .9]].forEach(([x, y, t, d]) => add(`<div class="st" style="left:${x}px;top:${y}px;animation-delay:${d}s">${t}</div>`)); };
 
 // ---------- story: the five categories ----------
-routes.story = () => { screen('red'); add('<div class="floor"></div>'); bunting(380, 1160); back('front');
+routes.story = () => { screen('red'); add('<div class="floor"></div>'); bunting(380, 1160); back('front'); mlBack(1);   /* the trophy sits top right here, so the button goes bottom right */
   add(`<div class="ball" style="left:140px;top:16px;width:96px;height:96px;font-size:58px;line-height:84px;background:${LV[D.level]}">${D.level}</div>${titleHTML()}
    <div class="ibtn btn" data-go="done" style="right:28px;top:22px">🏆<div class="cnt">${ALL.filter(s => finished(s.id)).length}</div></div>`);
   const last = STORY.ko.length - 1, pics = [STORY.ko[1].pic, STORY.ko[Math.min(2, last)].pic, STORY.ko[1].pic, D.express ? D.express[0].pic : STORY.ko[last].pic, STORY.en[last].pic], next = STEPS.findIndex(k => has(k) && !isDone(k));
@@ -603,5 +612,8 @@ routes.done = () => { screen('yellow'); back('front'); const fin = ALL.map(s => 
 
 window.GBKdev = { P: () => P, set: o => { Object.assign(P, o); save(); }, go, use, N: () => N, FLAT: () => FLAT, D: () => D };
 use(localStorage['gbk.cur'] || 'a1');
-go((location.hash || '#front').slice(1));
+{ const q = new URLSearchParams(location.search); let first = (location.hash || '#front').slice(1);
+  if (q.get('from') === 'magic-library') { try { sessionStorage['gbk.back'] = mlSafe(q.get('back') || ML_HOME); } catch (e) {}
+    const id = ML_BOOK[q.get('book')]; if (id && !location.hash) { use(id); first = 'story'; } }
+  go(first); }
 })();

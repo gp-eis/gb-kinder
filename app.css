@@ -133,3 +133,7 @@ img.ic.pic{height:1.3em;vertical-align:-.3em;filter:drop-shadow(0 .05em .04em #0
 .gem.pop img.ic{max-width:140px;max-height:140px}
 
 .gem.pop.btn img.ic{max-width:126px;max-height:126px}
+
+/* way back to GB Magic Library (31 Dec) */
+.mlback{position:absolute;right:28px;top:24px;height:72px;padding:0 30px 0 18px;border-radius:40px;background:linear-gradient(#27b3a4,#128a7d);border:6px solid #fff;box-shadow:0 8px 0 #0003;display:flex;align-items:center;gap:8px;font:34px Jua;color:#fff;white-space:nowrap;z-index:5}
+.mlback.low{top:auto;bottom:22px}
