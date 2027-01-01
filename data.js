@@ -687,3 +687,6 @@ window.GBK_MORE = [
       [['곰 인형은 내 친구예요_', '곰 인형은 내 친구예요.', '.'], ['너는 무엇을 좋아하니_', '너는 무엇을 좋아하니?', '?'], ['곰 인형아, 사랑해_', '곰 인형아, 사랑해!', '!'], ['나는 곰 인형_ 할머니와 함께 자요.', '나는 곰 인형, 할머니와 함께 자요.', ',']])];
   c.weeks = { ...(c.weeks || {}), express: [null, [0, 1, 2, 3, 4, 5], [6, 7, 8, 9, 10, 11], [12, 13, 14, 15, 16]] };
 })();
+
+// 1 Jan 2027 (user): Level B - 1 has a GIVEN song video for its 한글 lesson (받침 이응): video/b1-express.mp4 = the whole Express step for now (no weeks, no activities yet).
+(() => { const b = window.GBK_MORE.find(s => s.id === 'b1'); b.express = [{ pic: b.cover, lines: [] }]; })();
